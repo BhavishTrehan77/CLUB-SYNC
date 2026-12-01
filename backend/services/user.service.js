@@ -1,14 +1,20 @@
 const User = require("../models/user.model")
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const crypto=require('crypto')
+const crypto=require('crypto');
+const emailQueue = require("../queue/EmailQueue");
 const RegisterUser=async(data)=>{
     try{
     const user=await User.create(data)
     console.log(user)
+    
     if(!user){
         throw new Error("user with this perticular email not found")
     }
+    await emailQueue.add('send-mail',{
+        email:user.email,
+        
+    })
     return user
     }catch(err){
         console.log(err)
