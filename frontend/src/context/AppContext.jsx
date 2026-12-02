@@ -2,11 +2,28 @@ import { createContext, useContext, useState, useEffect, useCallback } from "rea
 import { api } from "../lib/api";
 
 const AppContext = createContext(null);
+const AUTH_SESSION_KEY = "clubsync_auth_session";
+
+function readAuthSession() {
+  try {
+    const storedSession = window.sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!storedSession) return null;
+
+    const session = JSON.parse(storedSession);
+    return session.accessToken && session.user ? session : null;
+  } catch {
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+    return null;
+  }
+}
 
 export function AppProvider({ children }) {
   const [theme, setTheme] = useState("paper");
-  const [user, setUser] = useState(() => api.getCurrentUser());
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [authSession, setAuthSession] = useState(readAuthSession);
+  const [user, setUser] = useState(() =>
+    authSession ? api.setCurrentUser(authSession.user) : api.getCurrentUser()
+  );
+  const isAuthenticated = Boolean(authSession);
   const [clubs, setClubs] = useState(() => api.getClubs({ includePending: true }));
   const [events, setEvents] = useState(() => api.getEvents({ includeDrafts: true }));
   const [registrations, setRegistrations] = useState(() => api.getRegistrations());
@@ -57,10 +74,28 @@ export function AppProvider({ children }) {
     setModerationQueue([...api.getModerationQueue()]);
   }, []);
 
+  const establishSession = useCallback((session) => {
+    const authenticatedUser = api.setCurrentUser(session.user);
+    const nextSession = {
+      accessToken: session.accessToken,
+      user: authenticatedUser,
+    };
+
+    window.sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(nextSession));
+    setAuthSession(nextSession);
+    setUser(authenticatedUser);
+    return authenticatedUser;
+  }, []);
+
+  const logout = useCallback(() => {
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+    setAuthSession(null);
+    setUser(api.resetCurrentUser());
+  }, []);
+
   const switchRole = useCallback(
     (role) => {
       const nextUser = api.switchRole(role);
-      setIsAuthenticated(true);
       syncAll();
       addToast(`Switched demo view → ${nextUser.name} (${role.replace("_", " ")})`, "lime");
       return nextUser;
@@ -132,7 +167,8 @@ export function AppProvider({ children }) {
         toggleTheme,
         user,
         isAuthenticated,
-        setIsAuthenticated,
+        establishSession,
+        logout,
         switchRole,
         clubs,
         approvedClubs,

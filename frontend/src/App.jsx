@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { AppProvider } from "./context/AppContext";
+import { AppProvider, useApp } from "./context/AppContext";
 import { useLenisScroll } from "./hooks/useLenisScroll";
 import Navbar from "./components/sections/Navbar";
 import DemoRoleSwitcher from "./components/sections/DemoRoleSwitcher";
@@ -12,6 +12,8 @@ import PageTransition from "./components/ui/PageTransition";
 
 import LandingPage from "./pages/LandingPage";
 import AuthPage from "./pages/AuthPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import StudentHomePage from "./pages/StudentHomePage";
 import ClubsListPage from "./pages/ClubsListPage";
 import ClubDetailPage from "./pages/ClubDetailPage";
@@ -33,6 +35,7 @@ function ScrollToTop() {
 function AppShell() {
   useLenisScroll();
   const location = useLocation();
+  const { isAuthenticated } = useApp();
 
   return (
     <div className="min-h-screen flex flex-col relative">
@@ -50,6 +53,8 @@ function AppShell() {
             <Routes location={location}>
               <Route path="/" element={<LandingPage />} />
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
               <Route path="/home" element={<StudentHomePage />} />
               <Route path="/clubs" element={<ClubsListPage />} />
               <Route path="/clubs/:slug" element={<ClubDetailPage />} />
@@ -65,7 +70,7 @@ function AppShell() {
         </AnimatePresence>
       </main>
 
-      <DemoRoleSwitcher />
+      {!isAuthenticated && <DemoRoleSwitcher />}
       <AiAssistantWidget />
     </div>
   );
