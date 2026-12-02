@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+const mongoose = require("mongoose");
 
 const membershipSchema = new mongoose.Schema(
     {
@@ -40,4 +40,4 @@ membershipSchema.index({ clubId: 1, status: 1 });
 
 const Membership = mongoose.model("Membership", membershipSchema);
 
-export default Membership;
+module.exports = Membership;

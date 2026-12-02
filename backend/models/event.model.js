@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+const mongoose = require("mongoose");
 
 const eventSchema = new mongoose.Schema(
     {
@@ -84,4 +84,4 @@ eventSchema.index({ category: 1, status: 1, startDate: 1 });
 
 const Event = mongoose.model("Event", eventSchema);
 
-export default Event;
+module.exports = Event;

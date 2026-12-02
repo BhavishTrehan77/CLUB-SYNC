@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+const mongoose = require("mongoose");
 
 const bookmarkSchema = new mongoose.Schema(
     {
@@ -24,4 +24,4 @@ bookmarkSchema.index(
 
 const Bookmark = mongoose.model("Bookmark", bookmarkSchema);
 
-export default Bookmark;
+module.exports = Bookmark;
