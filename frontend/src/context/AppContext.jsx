@@ -1,0 +1,172 @@
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { api } from "../lib/api";
+
+const AppContext = createContext(null);
+
+export function AppProvider({ children }) {
+  const [theme, setTheme] = useState("paper");
+  const [user, setUser] = useState(() => api.getCurrentUser());
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [clubs, setClubs] = useState(() => api.getClubs({ includePending: true }));
+  const [events, setEvents] = useState(() => api.getEvents({ includeDrafts: true }));
+  const [registrations, setRegistrations] = useState(() => api.getRegistrations());
+  const [bookmarks, setBookmarks] = useState(() => api.getBookmarks());
+  const [memberships, setMemberships] = useState(() => api.getMemberships());
+  const [announcements, setAnnouncements] = useState(() => api.getAnnouncements());
+  const [notifications, setNotifications] = useState(() => api.getNotifications());
+  const [categories, setCategories] = useState(() => api.getCategories());
+  const [moderationQueue, setModerationQueue] = useState(() => api.getModerationQueue());
+  const [toasts, setToasts] = useState([]);
+  const [confettiBurst, setConfettiBurst] = useState(0);
+  const [aiWidgetOpen, setAiWidgetOpen] = useState(false);
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("clubsync_theme") || "paper";
+    setTheme(savedTheme);
+    document.documentElement.setAttribute("data-theme", savedTheme);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "paper" ? "ink" : "paper";
+      document.documentElement.setAttribute("data-theme", next);
+      window.localStorage.setItem("clubsync_theme", next);
+      return next;
+    });
+  }, []);
+
+  const addToast = useCallback((message, tone = "default") => {
+    const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  const syncAll = useCallback(() => {
+    const current = api.getCurrentUser();
+    setUser(current);
+    setClubs([...api.getClubs({ includePending: true })]);
+    setEvents([...api.getEvents({ includeDrafts: true })]);
+    setRegistrations([...api.getRegistrations(current._id)]);
+    setBookmarks([...api.getBookmarks(current._id)]);
+    setMemberships([...api.getMemberships(current._id)]);
+    setAnnouncements([...api.getAnnouncements()]);
+    setNotifications([...api.getNotifications()]);
+    setCategories([...api.getCategories()]);
+    setModerationQueue([...api.getModerationQueue()]);
+  }, []);
+
+  const switchRole = useCallback(
+    (role) => {
+      const nextUser = api.switchRole(role);
+      setIsAuthenticated(true);
+      syncAll();
+      addToast(`Switched demo view → ${nextUser.name} (${role.replace("_", " ")})`, "lime");
+      return nextUser;
+    },
+    [syncAll, addToast]
+  );
+
+  const toggleRegister = useCallback(
+    (eventId) => {
+      const { registered, event } = api.toggleRegister(eventId);
+      syncAll();
+      if (registered) {
+        setConfettiBurst((c) => c + 1);
+        addToast(`Pass confirmed for ${event?.title || "event"}!`, "accent");
+      } else {
+        addToast(`Cancelled registration for ${event?.title || "event"}.`, "default");
+      }
+      return registered;
+    },
+    [syncAll, addToast]
+  );
+
+  const toggleBookmark = useCallback(
+    (eventId) => {
+      const bookmarked = api.toggleBookmark(eventId);
+      syncAll();
+      addToast(bookmarked ? "Saved to your bookmarks" : "Removed from bookmarks", "default");
+      return bookmarked;
+    },
+    [syncAll, addToast]
+  );
+
+  const toggleFollowClub = useCallback(
+    (clubId) => {
+      const { following, club } = api.toggleFollowClub(clubId);
+      syncAll();
+      addToast(
+        following ? `Now following ${club?.name}` : `Unfollowed ${club?.name}`,
+        following ? "lime" : "default"
+      );
+      return following;
+    },
+    [syncAll, addToast]
+  );
+
+  const markNotificationRead = useCallback(
+    (id) => {
+      api.markNotificationRead(id);
+      syncAll();
+    },
+    [syncAll]
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    api.markAllNotificationsRead();
+    syncAll();
+    addToast("All notifications marked read", "default");
+  }, [syncAll, addToast]);
+
+  const approvedClubs = clubs.filter((c) => c.status === "approved");
+  const pendingClubs = clubs.filter((c) => c.status === "pending");
+  const publishedEvents = events.filter((e) => e.status === "published");
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  return (
+    <AppContext.Provider
+      value={{
+        theme,
+        toggleTheme,
+        user,
+        isAuthenticated,
+        setIsAuthenticated,
+        switchRole,
+        clubs,
+        approvedClubs,
+        pendingClubs,
+        events,
+        publishedEvents,
+        registrations,
+        bookmarks,
+        memberships,
+        announcements,
+        notifications,
+        unreadCount,
+        categories,
+        moderationQueue,
+        toasts,
+        addToast,
+        confettiBurst,
+        aiWidgetOpen,
+        setAiWidgetOpen,
+        toggleRegister,
+        toggleBookmark,
+        toggleFollowClub,
+        markNotificationRead,
+        markAllNotificationsRead,
+        syncAll,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp must be used inside AppProvider");
+  return ctx;
+}

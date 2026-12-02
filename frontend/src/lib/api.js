@@ -1,0 +1,621 @@
+// Single-file data access layer for ClubSync.
+// Backed by /data/*.js + localStorage persistence for hackathon demo interactivity.
+// To connect to the Express/MongoDB backend in /CLUB-SYNC/backend, replace these
+// functions with fetch() calls to your API routes.
+
+import { INITIAL_USERS, INTEREST_OPTIONS } from "../data/users";
+import { INITIAL_CLUBS } from "../data/clubs";
+import { INITIAL_EVENTS } from "../data/events";
+import {
+  INITIAL_REGISTRATIONS,
+  INITIAL_BOOKMARKS,
+  INITIAL_MEMBERSHIPS,
+} from "../data/registrations";
+import {
+  INITIAL_ANNOUNCEMENTS,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_CATEGORIES,
+  INITIAL_MODERATION_QUEUE,
+} from "../data/notifications";
+
+const STORAGE_KEY = "clubsync_sgt_store_v7";
+
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function createInitialState() {
+  return {
+    users: clone(INITIAL_USERS),
+    currentUserId: "usr_student_01",
+    clubs: clone(INITIAL_CLUBS),
+    events: clone(INITIAL_EVENTS),
+    registrations: clone(INITIAL_REGISTRATIONS),
+    bookmarks: clone(INITIAL_BOOKMARKS),
+    memberships: clone(INITIAL_MEMBERSHIPS),
+    announcements: clone(INITIAL_ANNOUNCEMENTS),
+    notifications: clone(INITIAL_NOTIFICATIONS),
+    categories: clone(INITIAL_CATEGORIES),
+    moderationQueue: clone(INITIAL_MODERATION_QUEUE),
+  };
+}
+
+let memoryStore = null;
+
+function getStore() {
+  if (typeof window === "undefined") {
+    if (!memoryStore) memoryStore = createInitialState();
+    return memoryStore;
+  }
+  if (!memoryStore) {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        memoryStore = JSON.parse(saved);
+      } else {
+        memoryStore = createInitialState();
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryStore));
+      }
+    } catch {
+      memoryStore = createInitialState();
+    }
+  }
+  return memoryStore;
+}
+
+function saveStore(next) {
+  memoryStore = next;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+  return memoryStore;
+}
+
+export const api = {
+  // --- Auth & User ---
+  getInterestOptions() {
+    return INTEREST_OPTIONS;
+  },
+
+  getCurrentUser() {
+    const store = getStore();
+    return (
+      store.users.find((u) => u._id === store.currentUserId) || store.users[0]
+    );
+  },
+
+  getUsers() {
+    return getStore().users;
+  },
+
+  switchRole(role) {
+    const store = getStore();
+    const match = store.users.find((u) => u.role === role);
+    if (match) {
+      store.currentUserId = match._id;
+      saveStore(store);
+      return match;
+    }
+    return this.getCurrentUser();
+  },
+
+  loginDemo({ email, name, role = "student", interests = [] }) {
+    const store = getStore();
+    let user = store.users.find(
+      (u) => u.email.toLowerCase() === String(email || "").toLowerCase()
+    );
+    if (!user) {
+      if (name || email) {
+        user = {
+          _id: `usr_${Date.now()}`,
+          name: name || email.split("@")[0].replace(/\./g, " "),
+          email: email || "fresher.26@sgtuniversity.ac.in",
+          role,
+          isVerified: true,
+          department: "B.Tech CSE",
+          year: "1st Year (Fresher)",
+          rollNo: "SGT26NEW01",
+          interests: interests.length ? interests : ["Design", "Coding"],
+          avatarInitials: (name || email || "SG").slice(0, 2).toUpperCase(),
+          avatarColor: "#F4F4F5",
+          createdAt: new Date().toISOString(),
+        };
+        store.users.push(user);
+      } else {
+        user = store.users.find((u) => u.role === role) || store.users[0];
+      }
+    } else if (interests.length) {
+      user.interests = interests;
+    }
+    store.currentUserId = user._id;
+    saveStore(store);
+    return user;
+  },
+
+  updateUserInterests(interests) {
+    const store = getStore();
+    const user = store.users.find((u) => u._id === store.currentUserId);
+    if (user) {
+      user.interests = interests;
+      saveStore(store);
+    }
+    return user;
+  },
+
+  // --- Clubs ---
+  getClubs({ includePending = false } = {}) {
+    const store = getStore();
+    return includePending
+      ? store.clubs
+      : store.clubs.filter((c) => c.status === "approved");
+  },
+
+  getClubBySlug(slug) {
+    return getStore().clubs.find((c) => c.slug === slug) || null;
+  },
+
+  getClubById(id) {
+    return getStore().clubs.find((c) => c._id === id) || null;
+  },
+
+  updateClub(clubId, patch) {
+    const store = getStore();
+    const idx = store.clubs.findIndex((c) => c._id === clubId);
+    if (idx === -1) return null;
+    store.clubs[idx] = { ...store.clubs[idx], ...patch };
+    saveStore(store);
+    return store.clubs[idx];
+  },
+
+  reviewClubApplication(clubId, decision) {
+    const store = getStore();
+    const club = store.clubs.find((c) => c._id === clubId);
+    if (!club) return null;
+    club.status = decision; // "approved" | "rejected"
+    store.notifications.unshift({
+      _id: `not_${Date.now()}`,
+      userId: store.currentUserId,
+      type: "system",
+      title: `Club ${decision}: ${club.name}`,
+      message:
+        decision === "approved"
+          ? `${club.name} is now live in the SGT Club Directory.`
+          : `${club.name} application marked rejected.`,
+      link: decision === "approved" ? `/clubs/${club.slug}` : "/super-admin",
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
+    saveStore(store);
+    return club;
+  },
+
+  // --- Memberships / Follow ---
+  getMemberships(userId) {
+    const store = getStore();
+    const uid = userId || store.currentUserId;
+    return store.memberships.filter((m) => m.userId === uid);
+  },
+
+  isFollowingClub(clubId) {
+    const store = getStore();
+    return store.memberships.some(
+      (m) => m.userId === store.currentUserId && m.clubId === clubId && m.status === "active"
+    );
+  },
+
+  toggleFollowClub(clubId) {
+    const store = getStore();
+    const uid = store.currentUserId;
+    const idx = store.memberships.findIndex(
+      (m) => m.userId === uid && m.clubId === clubId
+    );
+    const club = store.clubs.find((c) => c._id === clubId);
+    let following = false;
+    if (idx >= 0) {
+      store.memberships.splice(idx, 1);
+      if (club && club.followersCount > 0) club.followersCount -= 1;
+      following = false;
+    } else {
+      store.memberships.push({
+        _id: `mem_${Date.now()}`,
+        userId: uid,
+        clubId,
+        role: "member",
+        status: "active",
+        joinedAt: new Date().toISOString(),
+      });
+      if (club) club.followersCount += 1;
+      following = true;
+    }
+    saveStore(store);
+    return { following, club };
+  },
+
+  // --- Events ---
+  getEvents({ includeDrafts = false } = {}) {
+    const store = getStore();
+    return (
+      includeDrafts
+        ? store.events
+        : store.events.filter((e) => e.status === "published")
+    ).sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
+  },
+
+  getEventBySlug(slug) {
+    return getStore().events.find((e) => e.slug === slug) || null;
+  },
+
+  getEventsByClub(clubId) {
+    return getStore().events.filter((e) => e.clubId === clubId);
+  },
+
+  createEvent(payload) {
+    const store = getStore();
+    const slug =
+      payload.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") +
+      "-" +
+      Math.floor(Math.random() * 90 + 10);
+    const newEvt = {
+      _id: `evt_${Date.now()}`,
+      clubId: payload.clubId,
+      createdBy: store.currentUserId,
+      title: payload.title,
+      slug,
+      description: payload.description,
+      category: payload.category || "Workshop",
+      poster:
+        payload.poster ||
+        "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=900&q=80",
+      venue: payload.venue || "Seminar Hall 1, Block A",
+      startDate: payload.startDate,
+      endDate: payload.endDate || payload.startDate,
+      registrationDeadline: payload.registrationDeadline || payload.startDate,
+      registrationRequired: true,
+      capacity: Number(payload.capacity) || 60,
+      registrationsCount: 0,
+      price: Number(payload.price) || 0,
+      status: "published",
+      tags: payload.tags || [payload.category || "Campus"],
+      accentColor: payload.accentColor || "#F4F4F5",
+    };
+    store.events.unshift(newEvt);
+    saveStore(store);
+    return newEvt;
+  },
+
+  updateEvent(eventId, patch) {
+    const store = getStore();
+    const idx = store.events.findIndex((e) => e._id === eventId);
+    if (idx === -1) return null;
+    store.events[idx] = { ...store.events[idx], ...patch };
+    saveStore(store);
+    return store.events[idx];
+  },
+
+  deleteEvent(eventId) {
+    const store = getStore();
+    store.events = store.events.filter((e) => e._id !== eventId);
+    saveStore(store);
+  },
+
+  // --- Registrations & Bookmarks ---
+  getRegistrations(userId) {
+    const store = getStore();
+    const uid = userId || store.currentUserId;
+    return store.registrations.filter((r) => r.userId === uid);
+  },
+
+  getEventRegistrants(eventId) {
+    const store = getStore();
+    return store.registrations
+      .filter((r) => r.eventId === eventId)
+      .map((r) => ({
+        ...r,
+        user: store.users.find((u) => u._id === r.userId) || {
+          name: "SGT Student",
+          email: "student@sgtuniversity.ac.in",
+          department: "CSE",
+          year: "2nd Year",
+          rollNo: "SGT25XXX",
+        },
+      }));
+  },
+
+  isRegistered(eventId) {
+    const store = getStore();
+    return store.registrations.some(
+      (r) =>
+        r.userId === store.currentUserId &&
+        r.eventId === eventId &&
+        r.status !== "cancelled"
+    );
+  },
+
+  toggleRegister(eventId) {
+    const store = getStore();
+    const uid = store.currentUserId;
+    const idx = store.registrations.findIndex(
+      (r) => r.userId === uid && r.eventId === eventId
+    );
+    const evt = store.events.find((e) => e._id === eventId);
+    let registered = false;
+    if (idx >= 0) {
+      store.registrations.splice(idx, 1);
+      if (evt && evt.registrationsCount > 0) evt.registrationsCount -= 1;
+      registered = false;
+    } else {
+      store.registrations.push({
+        _id: `reg_${Date.now()}`,
+        userId: uid,
+        eventId,
+        status: "registered",
+        registeredAt: new Date().toISOString(),
+        checkedInAt: null,
+      });
+      if (evt) evt.registrationsCount += 1;
+      if (evt) {
+        store.notifications.unshift({
+          _id: `not_${Date.now()}`,
+          userId: uid,
+          type: "registration",
+          title: `Registered: ${evt.title}`,
+          message: `Confirmed for ${evt.venue}. Pass added to My Events.`,
+          link: `/events/${evt.slug}`,
+          read: false,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      registered = true;
+    }
+    saveStore(store);
+    return { registered, event: evt };
+  },
+
+  getBookmarks(userId) {
+    const store = getStore();
+    const uid = userId || store.currentUserId;
+    return store.bookmarks.filter((b) => b.userId === uid);
+  },
+
+  isBookmarked(eventId) {
+    const store = getStore();
+    return store.bookmarks.some(
+      (b) => b.userId === store.currentUserId && b.eventId === eventId
+    );
+  },
+
+  toggleBookmark(eventId) {
+    const store = getStore();
+    const uid = store.currentUserId;
+    const idx = store.bookmarks.findIndex(
+      (b) => b.userId === uid && b.eventId === eventId
+    );
+    let bookmarked = false;
+    if (idx >= 0) {
+      store.bookmarks.splice(idx, 1);
+      bookmarked = false;
+    } else {
+      store.bookmarks.push({
+        _id: `bmk_${Date.now()}`,
+        userId: uid,
+        eventId,
+        createdAt: new Date().toISOString(),
+      });
+      bookmarked = true;
+    }
+    saveStore(store);
+    return bookmarked;
+  },
+
+  // --- Announcements ---
+  getAnnouncements(clubId) {
+    const list = getStore().announcements;
+    const filtered = clubId ? list.filter((a) => a.clubId === clubId) : list;
+    return [...filtered].sort(
+      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+    );
+  },
+
+  createAnnouncement({ clubId, title, body, tag = "Update", pinned = false }) {
+    const store = getStore();
+    const user = this.getCurrentUser();
+    const ann = {
+      _id: `ann_${Date.now()}`,
+      clubId,
+      authorName: user.name,
+      title,
+      body,
+      tag,
+      pinned,
+      createdAt: new Date().toISOString(),
+    };
+    store.announcements.unshift(ann);
+    const club = this.getClubById(clubId);
+    store.notifications.unshift({
+      _id: `not_${Date.now()}`,
+      userId: store.currentUserId,
+      type: "announcement",
+      title: `${club ? club.name : "Club"} posted: ${title}`,
+      message: body.slice(0, 90),
+      link: club ? `/clubs/${club.slug}` : "/home",
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
+    saveStore(store);
+    return ann;
+  },
+
+  // --- Notifications ---
+  getNotifications() {
+    const store = getStore();
+    return [...store.notifications].sort(
+      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+    );
+  },
+
+  markNotificationRead(id) {
+    const store = getStore();
+    const n = store.notifications.find((item) => item._id === id);
+    if (n) n.read = true;
+    saveStore(store);
+    return this.getNotifications();
+  },
+
+  markAllNotificationsRead() {
+    const store = getStore();
+    store.notifications.forEach((n) => {
+      n.read = true;
+    });
+    saveStore(store);
+    return this.getNotifications();
+  },
+
+  // --- Super Admin Moderation & Categories ---
+  getCategories() {
+    return getStore().categories;
+  },
+
+  addCategory(name, color = "#ECFDF5") {
+    const store = getStore();
+    const cat = {
+      id: `cat_${Date.now()}`,
+      name,
+      slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      count: 0,
+      color,
+    };
+    store.categories.push(cat);
+    saveStore(store);
+    return store.categories;
+  },
+
+  deleteCategory(id) {
+    const store = getStore();
+    store.categories = store.categories.filter((c) => c.id !== id);
+    saveStore(store);
+    return store.categories;
+  },
+
+  getModerationQueue() {
+    return getStore().moderationQueue;
+  },
+
+  resolveModeration(id, status) {
+    const store = getStore();
+    const item = store.moderationQueue.find((m) => m._id === id);
+    if (item) item.status = status;
+    saveStore(store);
+    return store.moderationQueue;
+  },
+
+  // --- AI ClubSync Assistant Mock Engine ---
+  queryAssistant(promptText) {
+    const store = getStore();
+    const q = (promptText || "").toLowerCase();
+    const approvedClubs = store.clubs.filter((c) => c.status === "approved");
+    const publishedEvents = store.events.filter((e) => e.status === "published");
+
+    // Keyword matcher across SGT clubs & events
+    const topicMap = [
+      {
+        keys: ["design", "ui", "ux", "figma", "poster", "art", "creative", "photo", "camera"],
+        clubTags: ["Design", "UI/UX", "Photography", "Typography", "Branding", "Visuals"],
+        headline: "For design & visual craft at SGT, these clubs are recruiting right now:",
+        tip: "Pixel & Ink meets every Tuesday 4:00 PM at Design Studio 304 (Block D) — and their Risograph Poster Sprint has 4 seats left.",
+      },
+      {
+        keys: ["code", "coding", "dev", "ai", "ml", "hack", "tech", "web", "robot", "drone"],
+        clubTags: ["Coding", "Hackathons", "AI/ML", "Robotics", "IoT", "Hardware"],
+        headline: "Ready to build? Here are SGT's top tech & maker collectives:",
+        tip: "ByteForge hosts fresher-friendly build nights in Block B Lab 204, and SGT Winter HackSprint kicks off Dec 5.",
+      },
+      {
+        keys: ["music", "sing", "guitar", "band", "dance", "drama", "theatre", "stage", "cultural"],
+        clubTags: ["Music", "Dance", "Drama", "Acoustic", "Hip-Hop", "Theatre"],
+        headline: "Hit the Central Lawn & Auditorium stages with these cultural crews:",
+        tip: "Rhythm & Raga's Unplugged Lawn Jam is free this Friday evening, and Nritya Pulse auditions welcome total beginners.",
+      },
+      {
+        keys: ["startup", "founder", "business", "pitch", "money", "entrepreneur", "ecell"],
+        clubTags: ["Entrepreneurship", "Startups", "Pitching", "Product"],
+        headline: "Want to launch something on campus? Start with E-Cell SGT:",
+        tip: "Don't miss the Campus to Startup Founder Fireside at the Auditorium on Dec 8.",
+      },
+      {
+        keys: ["sport", "football", "cricket", "basketball", "fitness", "run", "turf"],
+        clubTags: ["Sports", "Football", "Cricket", "Fitness"],
+        headline: "Lace up! Here is where SGT athletics and turf leagues live:",
+        tip: "Floodlight 5v5 Turf Knockout & 3v3 Half-Court Hoops are open for squad sign-ups.",
+      },
+      {
+        keys: ["free", "fresher", "this week", "weekend", "today", "tomorrow", "recommend"],
+        clubTags: ["Design", "Coding", "Music", "Photography"],
+        headline: "Top fresher-friendly & free picks happening at SGT this week:",
+        tip: "Every event below takes under 10 seconds to RSVP with your SGT pass.",
+      },
+    ];
+
+    const matchedRule = topicMap.find((rule) =>
+      rule.keys.some((k) => q.includes(k))
+    );
+
+    let clubs = [];
+    let events = [];
+
+    if (matchedRule) {
+      clubs = approvedClubs.filter(
+        (c) =>
+          c.tags.some((t) => matchedRule.clubTags.includes(t)) ||
+          matchedRule.keys.some(
+            (k) =>
+              c.name.toLowerCase().includes(k) ||
+              c.description.toLowerCase().includes(k) ||
+              c.category.toLowerCase().includes(k)
+          )
+      );
+      events = publishedEvents.filter(
+        (e) =>
+          e.tags.some((t) => matchedRule.clubTags.includes(t)) ||
+          matchedRule.keys.some(
+            (k) =>
+              e.title.toLowerCase().includes(k) ||
+              e.description.toLowerCase().includes(k)
+          )
+      );
+    } else {
+      // Fallback: match against user interests or top recruiting
+      const user = this.getCurrentUser();
+      const userKeys = (user?.interests || []).map((i) => i.toLowerCase());
+      clubs = approvedClubs.filter((c) =>
+        c.tags.some((t) => userKeys.some((uk) => t.toLowerCase().includes(uk)))
+      );
+      if (clubs.length === 0) clubs = approvedClubs.filter((c) => c.isRecruiting);
+      events = publishedEvents.filter((e) => e.price === 0);
+    }
+
+    if (q.includes("free")) {
+      events = publishedEvents.filter((e) => e.price === 0);
+    }
+
+    return {
+      summary: matchedRule
+        ? `${matchedRule.headline} ${matchedRule.tip}`
+        : "Based on your SGT profile and campus activity this week, here are the best clubs and open events to jump into:",
+      clubs: clubs.slice(0, 3),
+      events: events.slice(0, 3),
+    };
+  },
+
+  resetDemoData() {
+    const fresh = createInitialState();
+    saveStore(fresh);
+    return fresh;
+  },
+};
