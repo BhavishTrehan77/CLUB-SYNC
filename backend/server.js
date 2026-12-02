@@ -4,7 +4,7 @@ const UserRouter = require('./routes/user.route')
 const AuthMiddleware = require('./middleware/auth.middleware')
 require('dotenv').config()
 const clubRoutes = require("./routes/club.route");
-
+const adminRoutes=require('../backend/routes/admin.route')
 const app=express()
 app.use(express.json())
 
@@ -22,6 +22,7 @@ connection()
 
 app.use("/api/v1",UserRouter)
 app.use("/api/clubs", clubRoutes);
+app.use("/api/admin",adminRoutes)
 
 
 app.listen(3000)
