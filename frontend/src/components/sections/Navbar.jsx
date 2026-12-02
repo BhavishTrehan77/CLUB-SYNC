@@ -13,6 +13,7 @@ import {
   CheckCheck,
   Home,
   LogIn,
+  LogOut,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { formatEventDate } from "../../lib/dateUtils";
@@ -23,6 +24,8 @@ export default function Navbar() {
     theme,
     toggleTheme,
     user,
+    isAuthenticated,
+    logout,
     notifications,
     unreadCount,
     markNotificationRead,
@@ -33,7 +36,11 @@ export default function Navbar() {
   const [bellOpen, setBellOpen] = useState(false);
   const bellRef = useRef(null);
 
-  const isLanding = location.pathname === "/" || location.pathname === "/auth";
+  const isLanding =
+    location.pathname === "/" ||
+    location.pathname === "/auth" ||
+    location.pathname.startsWith("/forgot-password") ||
+    location.pathname.startsWith("/reset-password");
 
   useEffect(() => {
     const close = (e) => {
@@ -242,18 +249,38 @@ export default function Navbar() {
               >
                 <LogIn className="w-3.5 h-3.5" /> Join / Sign In
               </Link>
+            ) : isAuthenticated ? (
+              <div className="flex items-center gap-2">
+                <span
+                  title={`Signed in as ${user.name}`}
+                  className="zine-btn bg-[#F4F4F5] text-[#111827] dark:bg-[#1A1A1F] dark:text-[#F4F4F5] px-3 py-1.5 flex items-center gap-2 text-xs font-semibold"
+                >
+                  <span className="w-5 h-5 rounded-full bg-[#111827] text-white text-[10px] font-bold flex items-center justify-center">
+                    {user.avatarInitials}
+                  </span>
+                  <span className="hidden sm:inline max-w-[100px] truncate">
+                    {user.name.split(" ")[0]}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate("/auth");
+                  }}
+                  aria-label="Log out"
+                  title="Log out"
+                  className="zine-btn bg-[var(--surface)] text-[var(--ink)] p-2 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
             ) : (
               <Link
                 to="/auth"
-                title={`Signed in as ${user.name}`}
-                className="zine-btn bg-[#F4F4F5] text-[#111827] dark:bg-[#1A1A1F] dark:text-[#F4F4F5] px-3 py-1.5 flex items-center gap-2 text-xs font-semibold"
+                className="zine-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5"
               >
-                <span className="w-5 h-5 rounded-full bg-[#111827] text-white text-[10px] font-bold flex items-center justify-center">
-                  {user.avatarInitials}
-                </span>
-                <span className="hidden sm:inline max-w-[100px] truncate">
-                  {user.name.split(" ")[0]}
-                </span>
+                <LogIn className="w-3.5 h-3.5" /> Log in
               </Link>
             )}
           </div>
