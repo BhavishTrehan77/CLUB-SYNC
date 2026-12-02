@@ -9,3 +9,5 @@ router.patch("/rejClub/:clubId",AuthMiddleware,Rbac("admin"),rejectClubControlle
 
 
 module.exports=router
+
+// this is admin

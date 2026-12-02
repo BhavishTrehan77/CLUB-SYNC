@@ -33,6 +33,8 @@ const rejectClubController=async(req,resp)=>{
     }
 }
 
+// thsi is admin
+
 module.exports={
     approveClubController,
     rejectClubController

@@ -20,6 +20,7 @@ const rejectClub=async(clubId)=>{
     return club
 }
 
+// this is a admin
 module.exports={
     approveClub,
     rejectClub
