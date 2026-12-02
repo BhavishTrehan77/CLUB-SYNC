@@ -11,4 +11,4 @@ const Rbac=(...roles)=>{
     }
 }
 
-module.exports=Rbac
+module.exports={Rbac}
