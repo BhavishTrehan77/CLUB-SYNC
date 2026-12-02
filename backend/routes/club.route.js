@@ -12,12 +12,12 @@ const router = express.Router();
 router.post("/", AuthMiddleware, createClubController);
 
 router.get("/pending" , AuthMiddleware , Rbac("super_admin") ,getpendingClubs);  //for admins to check for pending tasks
- 
-router.get("/:clubId" , getClubById);
 
+router.get("/all",GetAllClubController)
 
 router.get("/",AuthMiddleware,GetMyController)
-router.get("/all",GetAllClubController)
+router.get("/:clubId" , getClubById);
+
 
 
 module.exports=router;

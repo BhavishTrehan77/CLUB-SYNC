@@ -1,11 +1,11 @@
 const express=require('express')
 const { default: mongoose } = require('mongoose')
 const UserRouter = require('./routes/user.route')
-const AuthMiddleware = require('./middleware/auth.middleware')
 require('dotenv').config()
 const clubRoutes = require("./routes/club.route");
 const adminRoutes=require('../backend/routes/admin.route')
 const eventRoutes=require('../backend/routes/event.route')
+const joinRoutes = require("../backend/routes/membership.route")
 const app=express()
 app.use(express.json())
 
@@ -22,11 +22,12 @@ connection()
 
 
 app.use("/api/v1",UserRouter)
-app.use("/api/clubs", clubRoutes)
 app.use("/api/admin",adminRoutes)
 app.use("/api/events",eventRoutes)
+app.use("/api/clubs", clubRoutes);
+app.use("/api/membership" , joinRoutes);
 
-// this is server
+
 
 app.use((error, req, res, next) => {
     if (res.headersSent) {
