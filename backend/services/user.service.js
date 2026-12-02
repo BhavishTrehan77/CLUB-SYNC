@@ -8,9 +8,9 @@ const RegisterUser=async(data)=>{
     const user=await User.create(data)
     console.log(user)
     
-    if(!user){
-        throw new Error("user with this perticular email not found")
-    }
+    // if(!user){
+    //     throw new Error("user with this perticular email not found")
+    // }
     await emailQueue.add('send-mail',{
         email:user.email,
         
@@ -28,9 +28,9 @@ const RegisterUser=async(data)=>{
 const LoginUser=async(email,password)=>{
     try{
     const user=await User.findOne({email:email})
-    if(!user){
-        throw new Error("user not found with this perticular email")
-    }
+    // if(!user){
+    //     throw new Error("user not found with this perticular email")
+    // }
     const isMatch=await bcrypt.compare(password,user.password)
     if(!isMatch){
         throw new Error("password didnt match")

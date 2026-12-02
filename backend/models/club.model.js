@@ -56,6 +56,21 @@ const clubSchema = new mongoose.Schema(
             enum: ["pending", "approved", "rejected"],
             default: "pending"
         },
+        rejectionReason: {
+            type: String,
+            default: null
+        },
+
+        approvedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+
+        approvedAt: {
+            type: Date,
+            default: null
+        },
         isRecruiting: {
             type: Boolean,
             default: true
