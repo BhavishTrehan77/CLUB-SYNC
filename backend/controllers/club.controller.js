@@ -1,4 +1,4 @@
-const { createClub } = require("../services/club.service.js");
+const { createClub, GetMyClub, GetAllClubs } = require("../services/club.service.js");
 
 const createClubController = async (req, res) => {
   try {
@@ -20,5 +20,36 @@ const createClubController = async (req, res) => {
   }
 };
 
+const GetMyController=async(req,resp)=>{
+  try{
+    const response=await GetMyClub(req.user.id)
+     return resp.status(200).json({
+            success: true,
+            count: response.length,
+            response
+        });
+  }catch(err){
+    resp.json({
+      success:false,
+      message:err.message
+    })
+  }
+}
 
-module.exports = {createClubController};
+const GetAllClubController=async(req,resp)=>{
+  try{
+    const response=await GetAllClubs()
+      return resp.status(200).json({
+            success: true,
+            count: response.length,
+            response
+        });
+  }catch(err){
+    resp.json({
+      success:false,
+      message:err.message
+    })
+  }
+}
+
+module.exports = {createClubController,GetMyController,GetAllClubController};

@@ -18,3 +18,5 @@ const AuthMiddleware=async(req,resp,next)=>{
         
     }
 }
+
+module.exports={AuthMiddleware}

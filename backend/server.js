@@ -18,11 +18,7 @@ async function connection(){
 connection()
 
 
-app.get("/api/health",AuthMiddleware,(req,resp)=>{
-    resp.json({
-        "message":"checked the health"
-    })
-})
+
 
 app.use("/api/v1",UserRouter)
 app.use("/api/clubs", clubRoutes);
