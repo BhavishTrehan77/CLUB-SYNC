@@ -27,9 +27,10 @@ export default function AuthPage() {
     setIsSubmitting(true);
 
     try {
-      const session = mode === "signup"
-        ? await api.registerAccount({ name, email, password })
-        : await api.loginAccount({ email, password });
+      const session =
+        mode === "signup"
+          ? await api.registerAccount({ name, email, password })
+          : await api.loginAccount({ email, password });
       const user = establishSession(session);
 
       addToast(`Welcome to ClubSync, ${user.name.split(" ")[0]}!`, "lime");
@@ -49,27 +50,27 @@ export default function AuthPage() {
   };
 
   const switchMode = () => {
-    setMode((currentMode) => currentMode === "signup" ? "login" : "signup");
+    setMode((currentMode) => (currentMode === "signup" ? "login" : "signup"));
     setError("");
   };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 md:py-16">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <section className="lg:col-span-5 zine-card p-6 sm:p-8">
+        <section className="lg:col-span-5 editorial-card p-6 sm:p-8">
           <div className="flex items-center justify-between gap-4 mb-6 border-b border-[var(--border)] pb-4">
             <div>
-              <span className="text-xs font-semibold text-[#111827]">
+              <span className="text-xs font-semibold text-[var(--accent-highlight)]">
                 SGT University
               </span>
-              <h1 className="font-display text-3xl font-extrabold tracking-tight">
+              <h1 className="font-editorial text-3xl font-semibold tracking-tight text-[var(--ink-heading)]">
                 {mode === "signup" ? "Create your account" : "Welcome back"}
               </h1>
             </div>
             <button
               type="button"
               onClick={switchMode}
-              className="text-xs font-semibold text-[#111827] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline cursor-pointer"
             >
               {mode === "signup" ? "Log in" : "Create account"}
             </button>
@@ -84,7 +85,7 @@ export default function AuthPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "signup" && (
               <div>
-                <label htmlFor="auth-name" className="block text-xs font-semibold mb-1.5">
+                <label htmlFor="auth-name" className="block text-xs font-semibold mb-1.5 text-[var(--ink)]">
                   Full name
                 </label>
                 <div className="relative">
@@ -97,14 +98,14 @@ export default function AuthPage() {
                     maxLength={100}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label htmlFor="auth-email" className="block text-xs font-semibold mb-1.5">
+              <label htmlFor="auth-email" className="block text-xs font-semibold mb-1.5 text-[var(--ink)]">
                 Email address
               </label>
               <div className="relative">
@@ -116,14 +117,14 @@ export default function AuthPage() {
                   required
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm"
+                  placeholder="name@sgtuniversity.ac.in"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="auth-password" className="block text-xs font-semibold mb-1.5">
+              <label htmlFor="auth-password" className="block text-xs font-semibold mb-1.5 text-[var(--ink)]">
                 Password
               </label>
               <div className="relative">
@@ -136,7 +137,7 @@ export default function AuthPage() {
                   minLength={mode === "signup" ? 8 : undefined}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
               {mode === "signup" && (
@@ -150,7 +151,7 @@ export default function AuthPage() {
               <div className="text-right">
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-semibold text-[#111827] hover:underline"
+                  className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline"
                 >
                   Forgot password?
                 </Link>
@@ -160,7 +161,7 @@ export default function AuthPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] px-3 py-2 text-xs font-semibold"
+                className="rounded-xl border border-[var(--rose)]/30 bg-[var(--rose-soft)] text-[var(--rose-ink)] px-3 py-2 text-xs font-semibold"
               >
                 {error}
               </div>
@@ -169,11 +170,13 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="zine-btn w-full bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] py-3.5 px-5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              className="editorial-btn w-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-3.5 px-5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isSubmitting
                 ? "Please wait..."
-                : mode === "signup" ? "Create account" : "Log in"}
+                : mode === "signup"
+                ? "Create account"
+                : "Log in"}
               {!isSubmitting && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
@@ -183,19 +186,19 @@ export default function AuthPage() {
             <button
               type="button"
               onClick={switchMode}
-              className="font-semibold text-[#111827] hover:underline cursor-pointer"
+              className="font-semibold text-[var(--accent-highlight)] hover:underline cursor-pointer"
             >
               {mode === "signup" ? "Log in" : "Sign up"}
             </button>
           </p>
         </section>
 
-        <aside className="lg:col-span-7 zine-card p-6 sm:p-8 bg-[var(--surface)] flex flex-col justify-between">
+        <aside className="lg:col-span-7 editorial-card p-6 sm:p-8 bg-[var(--bg-elevated)] flex flex-col justify-between">
           <div>
-            <span className="stamp-badge bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4]">
+            <span className="stamp-badge bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
               Your campus, connected
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight mt-5 mb-3">
+            <h2 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--ink-heading)] mt-5 mb-3">
               Find your people. Join your next club.
             </h2>
             <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
@@ -210,13 +213,13 @@ export default function AuthPage() {
               "New accounts start with student access.",
               "Password reset links are sent by email and expire after one hour.",
             ].map((item) => (
-              <div key={item} className="flex items-start gap-3 text-sm">
-                <CheckCircle2 className="w-5 h-5 shrink-0 text-[#0D9488]" />
+              <div key={item} className="flex items-start gap-3 text-sm text-[var(--ink)]">
+                <CheckCircle2 className="w-5 h-5 shrink-0 text-[var(--accent-highlight)]" />
                 <span>{item}</span>
               </div>
             ))}
             <div className="pt-4 border-t border-[var(--border)] flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)]">
-              <ShieldCheck className="w-4 h-4 text-[#0D9488]" />
+              <ShieldCheck className="w-4 h-4 text-[var(--accent-highlight)]" />
               Protected by ClubSync account security
             </div>
           </div>

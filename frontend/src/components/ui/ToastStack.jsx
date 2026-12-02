@@ -9,24 +9,24 @@ export function ToastStack() {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-6 left-4 md:left-6 z-[85] flex flex-col gap-2.5 max-w-xs w-full pointer-events-none"
+      className="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-[85] flex flex-col gap-2.5 max-w-xs w-full pointer-events-none"
     >
       <AnimatePresence>
         {toasts.map((toast) => {
           const bg =
             toast.tone === "accent"
-              ? "bg-[#111827] text-white"
+              ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
               : toast.tone === "lime"
-              ? "bg-[#ECFDF5] text-[#047857]"
-              : "bg-[var(--surface)] text-[var(--ink)]";
+              ? "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30"
+              : "bg-[var(--surface)] text-[var(--ink)] border-[var(--border)]";
 
           return (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, x: -20, scale: 0.96 }}
+              initial={{ opacity: 0, x: 20, scale: 0.96 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: -16, scale: 0.95 }}
-              className={`pointer-events-auto rounded-lg border border-[var(--border)] zine-shadow-sm px-4 py-3 flex items-center gap-2.5 text-sm font-medium ${bg}`}
+              exit={{ opacity: 0, x: 16, scale: 0.95 }}
+              className={`pointer-events-auto rounded-xl border zine-shadow-sm px-4 py-3 flex items-center gap-2.5 text-sm font-medium ${bg}`}
             >
               {toast.tone === "accent" ? (
                 <Sparkles className="w-4 h-4 shrink-0" />
@@ -42,7 +42,7 @@ export function ToastStack() {
   );
 }
 
-const CONFETTI_COLORS = ["#111827", "#10B981", "#0D9488", "#F43F5E", "#F59E0B"];
+const CONFETTI_COLORS = ["#4A1525", "#8B5CF6", "#C87965", "#C4B5FD", "#10B981"];
 
 export function ConfettiBurst() {
   const { confettiBurst } = useApp();
@@ -89,7 +89,6 @@ export function ConfettiBurst() {
             height: p.size,
             backgroundColor: p.color,
             borderRadius: "4px",
-            border: "1px solid rgba(30,27,24,0.18)",
           }}
           className="absolute"
         />

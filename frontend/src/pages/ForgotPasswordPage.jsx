@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="max-w-xl mx-auto px-4 sm:px-6 py-12 md:py-20">
-      <section className="zine-card p-6 sm:p-8">
+      <section className="editorial-card p-6 sm:p-8">
         <Link
           to="/auth"
           className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -41,10 +41,10 @@ export default function ForgotPasswordPage() {
         </Link>
 
         <div className="mt-7 mb-6">
-          <span className="stamp-badge bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4]">
+          <span className="stamp-badge bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
             Account recovery
           </span>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight mt-4">
+          <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--ink-heading)] mt-4">
             Forgot your password?
           </h1>
           <p className="text-sm text-[var(--ink-muted)] mt-2">
@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="forgot-email" className="block text-xs font-semibold mb-1.5">
+            <label htmlFor="forgot-email" className="block text-xs font-semibold mb-1.5 text-[var(--ink)]">
               Email address
             </label>
             <div className="relative">
@@ -67,8 +67,8 @@ export default function ForgotPasswordPage() {
                 required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@example.com"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm"
+                placeholder="name@sgtuniversity.ac.in"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
           </div>
@@ -76,7 +76,7 @@ export default function ForgotPasswordPage() {
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] px-3 py-2 text-xs font-semibold"
+              className="rounded-xl border border-[var(--rose)]/30 bg-[var(--rose-soft)] text-[var(--rose-ink)] px-3 py-2 text-xs font-semibold"
             >
               {error}
             </div>
@@ -85,7 +85,7 @@ export default function ForgotPasswordPage() {
           {message && (
             <div
               role="status"
-              className="rounded-xl border border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E] px-3 py-2 text-xs font-semibold"
+              className="rounded-xl border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-3 py-2 text-xs font-semibold"
             >
               {message}
             </div>
@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="zine-btn w-full bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] py-3 px-5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="editorial-btn w-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-3 px-5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isSubmitting ? "Sending..." : "Send reset link"}
             {!isSubmitting && <ArrowRight className="w-4 h-4" />}

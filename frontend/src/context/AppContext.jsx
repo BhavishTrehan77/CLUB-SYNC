@@ -28,6 +28,7 @@ export function AppProvider({ children }) {
   const [events, setEvents] = useState(() => api.getEvents({ includeDrafts: true }));
   const [registrations, setRegistrations] = useState(() => api.getRegistrations());
   const [bookmarks, setBookmarks] = useState(() => api.getBookmarks());
+  const [savedClubs, setSavedClubs] = useState(() => api.getSavedClubs());
   const [memberships, setMemberships] = useState(() => api.getMemberships());
   const [announcements, setAnnouncements] = useState(() => api.getAnnouncements());
   const [notifications, setNotifications] = useState(() => api.getNotifications());
@@ -37,20 +38,37 @@ export function AppProvider({ children }) {
   const [confettiBurst, setConfettiBurst] = useState(0);
   const [aiWidgetOpen, setAiWidgetOpen] = useState(false);
 
+  const applyThemeToDom = useCallback((nextTheme) => {
+    document.documentElement.setAttribute("data-theme", nextTheme);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute("content", nextTheme === "ink" ? "dark" : "light");
+    }
+  }, []);
+
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("clubsync_theme") || "paper";
     setTheme(savedTheme);
-    document.documentElement.setAttribute("data-theme", savedTheme);
-  }, []);
+    applyThemeToDom(savedTheme);
+
+    const handleStorage = (e) => {
+      if (e.key === "clubsync_theme" && e.newValue) {
+        setTheme(e.newValue);
+        applyThemeToDom(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [applyThemeToDom]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === "paper" ? "ink" : "paper";
-      document.documentElement.setAttribute("data-theme", next);
+      applyThemeToDom(next);
       window.localStorage.setItem("clubsync_theme", next);
       return next;
     });
-  }, []);
+  }, [applyThemeToDom]);
 
   const addToast = useCallback((message, tone = "default") => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -67,6 +85,7 @@ export function AppProvider({ children }) {
     setEvents([...api.getEvents({ includeDrafts: true })]);
     setRegistrations([...api.getRegistrations(current._id)]);
     setBookmarks([...api.getBookmarks(current._id)]);
+    setSavedClubs([...api.getSavedClubs(current._id)]);
     setMemberships([...api.getMemberships(current._id)]);
     setAnnouncements([...api.getAnnouncements()]);
     setNotifications([...api.getNotifications()]);
@@ -128,6 +147,16 @@ export function AppProvider({ children }) {
     [syncAll, addToast]
   );
 
+  const toggleSaveClub = useCallback(
+    (clubId) => {
+      const saved = api.toggleSaveClub(clubId);
+      syncAll();
+      addToast(saved ? "Club saved to My Space" : "Removed from saved clubs", "default");
+      return saved;
+    },
+    [syncAll, addToast]
+  );
+
   const toggleFollowClub = useCallback(
     (clubId) => {
       const { following, club } = api.toggleFollowClub(clubId);
@@ -177,6 +206,7 @@ export function AppProvider({ children }) {
         publishedEvents,
         registrations,
         bookmarks,
+        savedClubs,
         memberships,
         announcements,
         notifications,
@@ -190,6 +220,7 @@ export function AppProvider({ children }) {
         setAiWidgetOpen,
         toggleRegister,
         toggleBookmark,
+        toggleSaveClub,
         toggleFollowClub,
         markNotificationRead,
         markAllNotificationsRead,

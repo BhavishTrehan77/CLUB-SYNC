@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { Bookmark, Calendar, MapPin, Check, Ticket } from "lucide-react";
-import TiltCard from "../ui/TiltCard";
 import { useApp } from "../../context/AppContext";
 import { formatEventDate, formatEventTime, getDeadlineUrgency } from "../../lib/dateUtils";
 import { getEventTypePillStyle } from "../../lib/tagStyles";
@@ -23,7 +22,7 @@ export default function EventCard({ event, compact = false }) {
   const tagStyle = getEventTypePillStyle(event.category);
 
   return (
-    <TiltCard maxTilt={5} className="zine-card flex flex-col justify-between overflow-hidden group h-full">
+    <article className="editorial-card flex flex-col justify-between overflow-hidden group h-full hover:-translate-y-0.5">
       {!compact && (
         <Link
           to={`/events/${event.slug}`}
@@ -35,30 +34,29 @@ export default function EventCard({ event, compact = false }) {
             loading="lazy"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
-          {/* Date block in pale indigo #F4F4F5 */}
-          <div className="absolute top-3 left-3 rounded-xl bg-[#F4F4F5] text-[#111827] border border-[#E5E7EB] zine-shadow-sm px-2.5 py-1 text-center leading-tight">
-            <div className="text-[10px] font-semibold text-[#111827]">
+          <div className="absolute top-3 left-3 rounded-xl bg-[var(--surface)]/95 backdrop-blur-xs text-[var(--ink)] border border-[var(--border)] shadow-xs px-2.5 py-1 text-center leading-tight">
+            <div className="text-[10px] font-semibold text-[var(--ink-muted)]">
               {formatEventDate(event.startDate).split(" ")[1]}
             </div>
-            <div className="font-display text-base font-bold">
+            <div className="font-display text-base font-bold text-[var(--ink-heading)]">
               {formatEventDate(event.startDate).split(" ")[0]}
             </div>
           </div>
 
-          <div className="absolute top-3 right-10 flex items-center gap-1.5">
+          <div className="absolute top-3 right-3 flex items-center gap-1.5">
             {event.price === 0 ? (
-              <span className="rounded-full border border-[#10B981]/30 bg-[#ECFDF5] text-[#047857] px-2.5 py-0.5 text-[11px] font-semibold">
+              <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-2.5 py-0.5 text-[11px] font-semibold">
                 Free
               </span>
             ) : (
-              <span className="rounded-full border border-[#F59E0B]/30 bg-[#FEF3C7] text-[#B45309] px-2.5 py-0.5 text-[11px] font-semibold">
+              <span className="rounded-full border border-[var(--amber)]/30 bg-[var(--amber-soft)] text-[var(--amber-ink)] px-2.5 py-0.5 text-[11px] font-semibold">
                 ₹{event.price}
               </span>
             )}
           </div>
 
           {urgency.urgent && (
-            <div className="absolute bottom-2.5 left-3 rounded-full bg-[#FFF1F2] text-[#BE123C] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-semibold">
+            <div className="absolute bottom-2.5 left-3 rounded-full bg-[var(--rose-soft)] text-[var(--rose-ink)] border border-[var(--rose)]/30 px-2.5 py-0.5 text-[11px] font-semibold">
               {urgency.label}
             </div>
           )}
@@ -86,7 +84,7 @@ export default function EventCard({ event, compact = false }) {
               aria-pressed={bookmarked}
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 bookmarked
-                  ? "bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]"
+                  ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
                   : "border-transparent hover:border-[var(--border)] text-[var(--ink-muted)]"
               }`}
             >
@@ -94,21 +92,24 @@ export default function EventCard({ event, compact = false }) {
             </button>
           </div>
 
-          <Link to={`/events/${event.slug}`} className="hover:text-[#10B981] transition-colors">
-            <h3 className="font-display text-lg font-bold leading-snug tracking-tight mb-2">
+          <Link
+            to={`/events/${event.slug}`}
+            className="hover:text-[var(--accent-highlight)] transition-colors"
+          >
+            <h3 className="font-display text-[17px] font-bold leading-snug tracking-tight text-[var(--ink-heading)] mb-2">
               {event.title}
             </h3>
           </Link>
 
           <div className="space-y-1 text-xs text-[var(--ink-muted)] mb-4">
             <div className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 shrink-0 text-[#111827]" />
+              <Calendar className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
               <span>
                 {formatEventDate(event.startDate)} · {formatEventTime(event.startDate)}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 shrink-0 text-[#111827]" />
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
               <span className="truncate">{event.venue}</span>
             </div>
           </div>
@@ -119,27 +120,36 @@ export default function EventCard({ event, compact = false }) {
             <strong className="text-[var(--ink)]">{event.registrationsCount}</strong>/{event.capacity} seats
           </div>
 
-          <button
-            type="button"
-            onClick={() => toggleRegister(event._id)}
-            className={`zine-btn px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-              registered
-                ? "bg-[#10B981] text-white border-[#10B981]"
-                : "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
-            }`}
-          >
-            {registered ? (
-              <>
-                <Check className="w-3.5 h-3.5" /> Registered
-              </>
-            ) : (
-              <>
-                <Ticket className="w-3.5 h-3.5" /> Quick RSVP
-              </>
-            )}
-          </button>
+          {event.registrationRequired === false ? (
+            <Link
+              to={`/events/${event.slug}`}
+              className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink-muted)] px-3.5 py-1.5 text-xs font-semibold"
+            >
+              Open Entry
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleRegister(event._id)}
+              className={`editorial-btn px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                registered
+                  ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
+                  : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)]"
+              }`}
+            >
+              {registered ? (
+                <>
+                  <Check className="w-3.5 h-3.5" /> Registered
+                </>
+              ) : (
+                <>
+                  <Ticket className="w-3.5 h-3.5" /> Register
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
-    </TiltCard>
+    </article>
   );
 }
