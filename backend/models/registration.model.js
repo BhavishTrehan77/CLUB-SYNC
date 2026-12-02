@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+const mongoose = require("mongoose");
 
 const registrationSchema = new mongoose.Schema(
     {
@@ -43,4 +43,4 @@ registrationSchema.index({ eventId: 1, status: 1 });
 
 const Registration = mongoose.model("Registration", registrationSchema);
 
-export default Registration;
+module.exports = Registration;
