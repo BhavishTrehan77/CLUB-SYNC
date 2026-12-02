@@ -61,6 +61,7 @@ function createInitialState() {
     events: clone(INITIAL_EVENTS),
     registrations: clone(INITIAL_REGISTRATIONS),
     bookmarks: clone(INITIAL_BOOKMARKS),
+    savedClubs: [],
     memberships: clone(INITIAL_MEMBERSHIPS),
     announcements: clone(INITIAL_ANNOUNCEMENTS),
     notifications: clone(INITIAL_NOTIFICATIONS),
@@ -493,6 +494,36 @@ export const api = {
     }
     saveStore(store);
     return bookmarked;
+  },
+
+  getSavedClubs(userId) {
+    const store = getStore();
+    const uid = userId || store.currentUserId;
+    return (store.savedClubs || []).filter((s) => s.userId === uid);
+  },
+
+  toggleSaveClub(clubId) {
+    const store = getStore();
+    if (!Array.isArray(store.savedClubs)) store.savedClubs = [];
+    const uid = store.currentUserId;
+    const idx = store.savedClubs.findIndex(
+      (s) => s.userId === uid && s.clubId === clubId
+    );
+    let saved = false;
+    if (idx >= 0) {
+      store.savedClubs.splice(idx, 1);
+      saved = false;
+    } else {
+      store.savedClubs.push({
+        _id: `savc_${Date.now()}`,
+        userId: uid,
+        clubId,
+        createdAt: new Date().toISOString(),
+      });
+      saved = true;
+    }
+    saveStore(store);
+    return saved;
   },
 
   // --- Announcements ---

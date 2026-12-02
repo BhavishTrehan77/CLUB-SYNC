@@ -1,45 +1,55 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Sparkles,
   Search,
-  Clock,
-  MapPin,
-  Bookmark,
-  Check,
-  Ticket,
-  Megaphone,
   ArrowRight,
-  Download,
-  Flame,
+  ChevronRight,
+  ChevronLeft,
+  Calendar,
+  MapPin,
+  Check,
+  Sparkles,
+  Megaphone,
+  Users,
+  Clock,
+  Bookmark,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
-import ClubCard from "../components/sections/ClubCard";
-import EventCard from "../components/sections/EventCard";
-import TrendingClubs3D from "../components/three/TrendingClubs3D";
-import CampusPass3D from "../components/three/CampusPass3D";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
 import {
   formatEventDate,
-  formatEventDay,
   formatEventTime,
   getDeadlineUrgency,
-  downloadEventIcs,
 } from "../lib/dateUtils";
-import { getEventTypePillStyle } from "../lib/tagStyles";
 
-const SECTION_LINKS = [
-  { id: "picks", label: "Picks for you" },
-  { id: "timeline", label: "This Week" },
-  { id: "trending", label: "3D Trending" },
-  { id: "directory", label: "Clubs" },
-  { id: "announcements", label: "Bulletins" },
-  { id: "my-events", label: "My Passes" },
+const CLUB_FILTER_CATEGORIES = [
+  "All",
+  "Technology",
+  "Cultural",
+  "Arts & Photography",
+  "Literary",
+  "Social Impact",
+  "Entrepreneurship",
+  "Sports",
 ];
+
+function FourPointStar({ className = "w-4 h-4" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 2L14.3 9.7L22 12L14.3 14.3L12 22L9.7 14.3L2 12L9.7 9.7L12 2Z" />
+    </svg>
+  );
+}
 
 export default function StudentHomePage() {
   const {
+    theme,
     user,
     approvedClubs,
     publishedEvents,
@@ -51,624 +61,843 @@ export default function StudentHomePage() {
     toggleBookmark,
   } = useApp();
   const navigate = useNavigate();
+  const clubsTrackRef = useRef(null);
 
-  const [aiQuery, setAiQuery] = useState("");
-  const [eventTypeFilter, setEventTypeFilter] = useState("All");
-  const [clubCatFilter, setClubCatFilter] = useState("All");
-  const [clubSearch, setClubSearch] = useState("");
-  const [myTab, setMyTab] = useState("registered");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [clubCategory, setClubCategory] = useState("All");
+  const [featuredEventIdx, setFeaturedEventIdx] = useState(0);
 
-  const pickedEvents = useMemo(() => {
-    const interests = (user.interests || []).map((i) => i.toLowerCase());
-    const scored = publishedEvents.map((e) => {
-      const score = (e.tags || []).reduce(
-        (acc, t) =>
-          acc + (interests.some((i) => t.toLowerCase().includes(i)) ? 2 : 0),
-        0
-      );
-      return { event: e, score };
-    });
-    return scored
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3)
-      .map((s) => s.event);
-  }, [publishedEvents, user.interests]);
-
-  const urgentEvents = useMemo(() => {
-    return publishedEvents
-      .map((e) => ({
-        ...e,
-        urgency: getDeadlineUrgency(e.registrationDeadline || e.startDate),
-      }))
-      .filter((e) => e.urgency.label !== "Closed")
-      .slice(0, 6);
-  }, [publishedEvents]);
-
-  const timelineEvents = useMemo(() => {
-    return publishedEvents
-      .filter((e) => {
-        if (eventTypeFilter === "Free") return e.price === 0;
-        if (eventTypeFilter === "Paid") return e.price > 0;
-        if (eventTypeFilter === "All") return true;
-        return e.category === eventTypeFilter;
-      })
-      .slice(0, 8);
-  }, [publishedEvents, eventTypeFilter]);
-
-  const clubCategories = useMemo(() => {
-    return ["All", ...Array.from(new Set(approvedClubs.map((c) => c.category)))];
-  }, [approvedClubs]);
-
-  const filteredClubs = useMemo(() => {
-    return approvedClubs
-      .filter((c) => {
-        const matchCat = clubCatFilter === "All" || c.category === clubCatFilter;
-        const q = clubSearch.trim().toLowerCase();
-        const matchQ =
-          !q ||
+  // Live search matches across real backend clubs & events
+  const quickSearchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return { clubs: [], events: [] };
+    const matchedClubs = approvedClubs
+      .filter(
+        (c) =>
           c.name.toLowerCase().includes(q) ||
+          c.category.toLowerCase().includes(q) ||
           c.tagline.toLowerCase().includes(q) ||
-          c.tags.some((t) => t.toLowerCase().includes(q));
-        return matchCat && matchQ;
-      })
-      .slice(0, 6);
-  }, [approvedClubs, clubCatFilter, clubSearch]);
+          (c.tags || []).some((t) => t.toLowerCase().includes(q))
+      )
+      .slice(0, 3);
+    const matchedEvents = publishedEvents
+      .filter(
+        (e) =>
+          e.title.toLowerCase().includes(q) ||
+          e.category.toLowerCase().includes(q) ||
+          e.venue.toLowerCase().includes(q) ||
+          (e.tags || []).some((t) => t.toLowerCase().includes(q))
+      )
+      .slice(0, 3);
+    return { clubs: matchedClubs, events: matchedEvents };
+  }, [searchQuery, approvedClubs, publishedEvents]);
 
-  const followedClubIds = memberships.map((m) => m.clubId);
-  const feedAnnouncements = useMemo(() => {
-    const prioritized = announcements.filter((a) =>
-      followedClubIds.includes(a.clubId)
-    );
-    return (prioritized.length ? prioritized : announcements).slice(0, 4);
-  }, [announcements, followedClubIds]);
-
-  const registeredEvents = useMemo(() => {
-    const ids = registrations.map((r) => r.eventId);
-    return publishedEvents.filter((e) => ids.includes(e._id));
-  }, [registrations, publishedEvents]);
-
-  const bookmarkedEvents = useMemo(() => {
-    const ids = bookmarks.map((b) => b.eventId);
-    return publishedEvents.filter((e) => ids.includes(e._id));
-  }, [bookmarks, publishedEvents]);
-
-  const handleAiSubmit = (e) => {
+  const handleSearchSubmit = (e) => {
     e.preventDefault();
-    const q = aiQuery.trim() || "I like design, what can I join?";
-    navigate(`/ai?q=${encodeURIComponent(q)}`);
+    const q = searchQuery.trim();
+    if (q) {
+      navigate(`/discover?q=${encodeURIComponent(q)}`);
+    } else {
+      navigate("/discover");
+    }
   };
 
+  // Filtered clubs for Explore Clubs horizontal shelf
+  const visibleClubs = useMemo(() => {
+    if (clubCategory === "All") return approvedClubs;
+    return approvedClubs.filter((c) => c.category === clubCategory);
+  }, [approvedClubs, clubCategory]);
+
+  const scrollClubsTrack = (direction) => {
+    if (!clubsTrackRef.current) return;
+    clubsTrackRef.current.scrollBy({
+      left: direction * 280,
+      behavior: "smooth",
+    });
+  };
+
+  // Upcoming events panel data
+  const upcomingEvents = useMemo(() => publishedEvents.slice(0, 4), [publishedEvents]);
+  const activeEvent = upcomingEvents[featuredEventIdx] || upcomingEvents[0] || null;
+  const activeEventClub = activeEvent
+    ? approvedClubs.find((c) => c._id === activeEvent.clubId)
+    : null;
+  const isActiveRegistered = activeEvent
+    ? registrations.some((r) => r.eventId === activeEvent._id && r.status !== "cancelled")
+    : false;
+  const activeEventUrgency = activeEvent
+    ? getDeadlineUrgency(activeEvent.registrationDeadline || activeEvent.startDate)
+    : null;
+
+  // Real metrics derived strictly from backend store
+  const totalFollowers = useMemo(
+    () => approvedClubs.reduce((sum, c) => sum + (c.followersCount || 0), 0),
+    [approvedClubs]
+  );
+  const userJoinedCount = memberships.filter((m) => m.status === "active").length;
+  const userRegisteredCount = registrations.filter((r) => r.status !== "cancelled").length;
+
+  // Activity feed combining announcements + upcoming workshops
+  const activityFeed = useMemo(() => {
+    const annItems = announcements.slice(0, 4).map((ann) => {
+      const club = approvedClubs.find((c) => c._id === ann.clubId);
+      return {
+        id: ann._id,
+        kind: ann.tag || "Update",
+        title: ann.title,
+        subtitle: ann.body,
+        clubName: club?.name || "SGT Club",
+        link: club ? `/clubs/${club.slug}` : "/clubs",
+        date: ann.createdAt,
+      };
+    });
+    return annItems;
+  }, [announcements, approvedClubs]);
+
+  // Personalized picks from user interests
+  const personalizedEvents = useMemo(() => {
+    const interests = (user.interests || []).map((i) => i.toLowerCase());
+    return [...publishedEvents]
+      .sort((a, b) => {
+        const scoreA = (a.tags || []).reduce(
+          (acc, t) => acc + (interests.some((i) => t.toLowerCase().includes(i)) ? 1 : 0),
+          0
+        );
+        const scoreB = (b.tags || []).reduce(
+          (acc, t) => acc + (interests.some((i) => t.toLowerCase().includes(i)) ? 1 : 0),
+          0
+        );
+        return scoreB - scoreA;
+      })
+      .slice(0, 3);
+  }, [publishedEvents, user.interests]);
+
   return (
-    <div>
-      {/* DEADLINES TICKER */}
-      <div className="border-b border-[var(--border)] bg-[#F4F4F5] dark:bg-[#121215] text-[var(--ink)] py-2 overflow-hidden">
-        <div className="animate-marquee flex items-center gap-8 text-xs font-semibold">
-          {Array.from({ length: 2 }).map((_, dup) => (
-            <div key={dup} className="flex items-center gap-8">
-              <span className="text-[#F43F5E] flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5" /> Closing soon at SGT:
-              </span>
-              {urgentEvents.map((e) => (
-                <Link
-                  key={`${dup}_${e._id}`}
-                  to={`/events/${e.slug}`}
-                  className="hover:text-[#10B981] transition-colors flex items-center gap-2"
-                >
-                  <span className="rounded-full bg-[#FFF1F2] text-[#BE123C] px-2 py-0.5 text-[11px]">
-                    {e.urgency.label}
-                  </span>
-                  <span>{e.title}</span>
-                  <span className="text-[var(--ink-muted)]">· {e.venue.split(",")[0]}</span>
-                </Link>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* STICKY SECTION NAV */}
-      <div className="sticky top-16 z-40 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4 overflow-x-auto">
-          <div className="flex items-center gap-2 shrink-0">
-            {SECTION_LINKS.map((s) => (
-              <a
-                key={s.id}
-                href={`#${s.id}`}
-                className="px-3.5 py-1 rounded-full border border-[var(--border)] hover:bg-[#111827] hover:text-white hover:border-[#111827] text-xs font-semibold whitespace-nowrap transition-colors"
-              >
-                {s.label}
-              </a>
-            ))}
-          </div>
-          <div className="hidden lg:flex items-center gap-3 text-xs font-medium text-[var(--ink-muted)] shrink-0">
-            <span>{registeredEvents.length} Registered</span>
-            <span>·</span>
-            <span>{followedClubIds.length} Clubs Joined</span>
-          </div>
-        </div>
-      </div>
-
-      {/* GREETING HERO + 3D PASS + AI PROMPT BAR */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10">
-        <div className="zine-card p-6 sm:p-8 bg-[var(--surface)]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7">
-              <div className="flex flex-wrap items-center gap-2 mb-3">
-                <span className="stamp-badge bg-[#F4F4F5] text-[#111827] border-[#E5E7EB]">
-                  {user.department || "SGT Student"} · {user.year || "Campus Pass"}
-                </span>
-                <span className="text-xs font-medium text-[var(--ink-muted)]">
-                  SGT University, Gurugram · Dec 2026
-                </span>
-              </div>
-
-              <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.02] mb-3">
-                Hey {user.name.split(" ")[0]}, here’s your{" "}
-                <span className="font-serif-accent font-normal text-[#111827]">
-                  SGT pulse.
-                </span>
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-1.5 mb-5">
-                <span className="text-xs font-medium text-[var(--ink-muted)] mr-1">
-                  Tuned to:
-                </span>
-                {(user.interests || ["Design", "Coding"]).map((interest) => (
-                  <span
-                    key={interest}
-                    className="rounded-full border border-[#99F6E4] bg-[#F0FDFA] text-[#0D9488] px-3 py-0.5 text-xs font-semibold"
-                  >
-                    {interest}
-                  </span>
-                ))}
-                <Link
-                  to="/auth"
-                  className="text-xs font-semibold text-[#111827] hover:underline ml-1"
-                >
-                  Edit vibes
-                </Link>
-              </div>
-
-              <form
-                onSubmit={handleAiSubmit}
-                className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] zine-shadow-sm p-2 flex flex-col sm:flex-row gap-2"
-              >
-                <div className="flex items-center gap-2 flex-1 px-2">
-                  <Sparkles className="w-4 h-4 text-[#0D9488] shrink-0" />
-                  <input
-                    type="text"
-                    value={aiQuery}
-                    onChange={(e) => setAiQuery(e.target.value)}
-                    placeholder='Ask AI Scout: "I like design, what can I join?"'
-                    aria-label="Ask AI Scout"
-                    className="w-full bg-transparent text-sm py-1.5 focus:outline-none"
+    <div className="min-h-[calc(100vh-4rem)]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12">
+        {/* PRIMARY WORKSPACE GRID (Matches reference composition) */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* LEFT / CENTER COLUMN: Hero + Explore Clubs */}
+          <div className="xl:col-span-8 space-y-7 min-w-0">
+            {/* HERO SECTION */}
+            <section
+              aria-label="Campus overview hero"
+              className="relative rounded-[28px] border border-[var(--border)] bg-[var(--bg-elevated)] overflow-hidden px-6 sm:px-9 py-7 sm:py-9 shadow-sm"
+            >
+              {/* Light Mode Organic Peach/Blush Blobs */}
+              {theme === "paper" ? (
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <div
+                    className="absolute -top-16 right-[-8%] w-[64%] h-[125%] rounded-[55%_45%_60%_40%/45%_55%_45%_55%]"
+                    style={{
+                      background:
+                        "radial-gradient(circle at 45% 45%, rgba(244, 211, 198, 0.72), rgba(246, 224, 212, 0.35) 68%, transparent 100%)",
+                    }}
+                  />
+                  <div
+                    className="absolute -bottom-24 -left-16 w-[320px] h-[220px] rounded-full"
+                    style={{
+                      background:
+                        "radial-gradient(circle, rgba(241, 208, 202, 0.45), transparent 72%)",
+                    }}
+                  />
+                  {/* Floating organic orb near right photo */}
+                  <div
+                    className="hidden md:block absolute top-14 right-4 w-24 h-28 rounded-[52%_48%_44%_56%/56%_44%_56%_44%] opacity-80"
+                    style={{
+                      background:
+                        "linear-gradient(145deg, rgba(235, 190, 168, 0.85), rgba(215, 152, 128, 0.55))",
+                    }}
                   />
                 </div>
-                <button
-                  type="submit"
-                  className="zine-btn bg-[#0D9488] text-white border-[#0D9488] px-4 py-2 text-xs font-semibold shrink-0 cursor-pointer"
-                >
-                  Ask Scout
-                </button>
-              </form>
-            </div>
+              ) : (
+                /* Dark Mode Luminous Violet Flowing Ribbon Wave */
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <div
+                    className="absolute -top-24 right-[-6%] w-[72%] h-[140%] opacity-80"
+                    style={{
+                      background:
+                        "radial-gradient(ellipse at 65% 40%, rgba(139, 92, 246, 0.20), rgba(88, 28, 135, 0.12) 48%, transparent 72%)",
+                    }}
+                  />
+                  <svg
+                    viewBox="0 0 720 420"
+                    fill="none"
+                    className="hidden md:block absolute right-[-2%] top-0 h-full w-[66%] opacity-90"
+                    preserveAspectRatio="xMidYMid slice"
+                  >
+                    <defs>
+                      <linearGradient id="ribbon-a" x1="80" y1="60" x2="660" y2="360" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stopColor="#A78BFA" stopOpacity="0.15" />
+                        <stop offset="45%" stopColor="#8B5CF6" stopOpacity="0.72" />
+                        <stop offset="100%" stopColor="#DDD6FE" stopOpacity="0.35" />
+                      </linearGradient>
+                      <linearGradient id="ribbon-b" x1="160" y1="320" x2="680" y2="80" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.18" />
+                        <stop offset="50%" stopColor="#C4B5FD" stopOpacity="0.65" />
+                        <stop offset="100%" stopColor="#6D28D9" stopOpacity="0.18" />
+                      </linearGradient>
+                    </defs>
+                    {Array.from({ length: 14 }).map((_, i) => (
+                      <path
+                        key={`ra-${i}`}
+                        d={`M ${110 + i * 3} ${290 + i * 2} C ${210 + i * 4} ${70 + i * 3}, ${360 - i * 2} ${360 - i * 3}, ${520 + i * 3} ${110 + i * 4} C ${610 + i * 2} ${30 + i * 3}, ${680} ${180 + i * 2}, ${720} ${240 + i * 2}`}
+                        stroke="url(#ribbon-a)"
+                        strokeWidth={1.35}
+                        strokeOpacity={0.28 + i * 0.04}
+                      />
+                    ))}
+                    {Array.from({ length: 10 }).map((_, i) => (
+                      <path
+                        key={`rb-${i}`}
+                        d={`M ${180 + i * 4} ${120 + i * 3} C ${320 + i * 3} ${320 - i * 4}, ${460 - i * 3} ${40 + i * 3}, ${690} ${310 - i * 3}`}
+                        stroke="url(#ribbon-b)"
+                        strokeWidth={1.1}
+                        strokeOpacity={0.22 + i * 0.04}
+                      />
+                    ))}
+                  </svg>
+                </div>
+              )}
 
-            <div className="lg:col-span-5 space-y-3">
-              <CampusPass3D user={user} />
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] p-4">
-                  <div className="text-xs font-semibold mb-0.5">
-                    My Passes
+              <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                {/* Hero Text & Search */}
+                <div className="md:col-span-6 lg:col-span-6 space-y-4">
+                  {/* SGT University Live Status Pill */}
+                  <div className="inline-flex items-center gap-2 rounded-full bg-[var(--surface)]/95 border border-[var(--border)] px-3.5 py-1 text-xs font-semibold text-[var(--ink)] shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-[#22C55E]" aria-hidden="true" />
+                    <span>SGT University</span>
                   </div>
-                  <div className="font-display text-2xl font-extrabold">
-                    {registeredEvents.length}
+
+                  {/* Editorial Serif Heading */}
+                  <div className="relative">
+                    {theme === "paper" && (
+                      <svg
+                        viewBox="0 0 32 32"
+                        fill="none"
+                        aria-hidden="true"
+                        className="hidden sm:block absolute -top-5 left-[48%] w-6 h-6 text-[var(--accent-secondary)] opacity-70"
+                      >
+                        <path d="M16 4V11M8 9L12 13M24 9L20 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                      </svg>
+                    )}
+                    <h1 className="font-editorial text-[2.45rem] sm:text-[3.05rem] xl:text-[3.35rem] font-semibold leading-[1.04] tracking-[-0.02em] text-[var(--ink-heading)]">
+                      Your Campus.
+                      <br />
+                      Your{" "}
+                      <span
+                        className={
+                          theme === "ink"
+                            ? "italic font-medium text-[#A78BFA]"
+                            : "text-[var(--ink-heading)]"
+                        }
+                      >
+                        Community.
+                      </span>
+                    </h1>
+                  </div>
+
+                  <p className="text-[14px] sm:text-[15px] text-[var(--ink-muted)] leading-relaxed max-w-md">
+                    Discover clubs, events and opportunities that make SGT{" "}
+                    <strong className="font-semibold text-[var(--ink)]">extraordinary.</strong>
+                  </p>
+
+                  {/* Prominent Search Bar */}
+                  <div className="relative max-w-[430px] pt-1">
+                    <form
+                      onSubmit={handleSearchSubmit}
+                      className="flex items-center gap-2 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] focus-within:border-[var(--accent)] shadow-sm p-1.5 pl-4 transition-colors"
+                    >
+                      <Search className="w-4 h-4 text-[var(--ink-muted)] shrink-0" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onFocus={() => setSearchFocused(true)}
+                        onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search for clubs, events or interests..."
+                        aria-label="Search for clubs, events or interests"
+                        className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none py-1.5"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Search campus"
+                        className="w-9 h-9 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
+                      >
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </form>
+
+                    {/* Live Search Dropdown */}
+                    {searchFocused && searchQuery.trim().length > 0 && (
+                      <div className="absolute left-0 right-0 mt-2 editorial-card p-3 z-30 space-y-2.5 max-h-72 overflow-y-auto">
+                        {quickSearchResults.clubs.length === 0 &&
+                        quickSearchResults.events.length === 0 ? (
+                          <div className="text-xs text-[var(--ink-muted)] py-2 px-2">
+                            No direct matches for &ldquo;{searchQuery}&rdquo;. Press Enter to explore all results.
+                          </div>
+                        ) : (
+                          <>
+                            {quickSearchResults.clubs.length > 0 && (
+                              <div>
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)] px-2 mb-1">
+                                  Clubs
+                                </div>
+                                {quickSearchResults.clubs.map((c) => (
+                                  <Link
+                                    key={c._id}
+                                    to={`/clubs/${c.slug}`}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-soft)] transition-colors"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-[var(--ink)] truncate">
+                                        {c.name}
+                                      </div>
+                                      <div className="text-[11px] text-[var(--ink-muted)] truncate">
+                                        {c.category} · {c.meetingSpot}
+                                      </div>
+                                    </div>
+                                    <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-highlight)] shrink-0" />
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
+                            {quickSearchResults.events.length > 0 && (
+                              <div>
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)] px-2 mb-1">
+                                  Events
+                                </div>
+                                {quickSearchResults.events.map((evt) => (
+                                  <Link
+                                    key={evt._id}
+                                    to={`/events/${evt.slug}`}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl hover:bg-[var(--surface-soft)] transition-colors"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-[var(--ink)] truncate">
+                                        {evt.title}
+                                      </div>
+                                      <div className="text-[11px] text-[var(--ink-muted)] truncate">
+                                        {formatEventDate(evt.startDate)} · {evt.venue}
+                                      </div>
+                                    </div>
+                                    <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-highlight)] shrink-0" />
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F4F5] text-[#111827] p-4">
-                  <div className="text-xs font-semibold mb-0.5">
-                    Followed Clubs
-                  </div>
-                  <div className="font-display text-2xl font-extrabold">
-                    {followedClubIds.length}
+
+                {/* Hero Right Visual: Integrated SGT University Campus Photo */}
+                <div className="md:col-span-6 lg:col-span-6 relative flex items-center justify-center">
+                  <div className="relative w-full max-w-[430px] aspect-[4/3]">
+                    {/* Decorative 4-point sparkles */}
+                    <FourPointStar
+                      className={`w-5 h-5 absolute -left-3 top-6 z-20 ${
+                        theme === "ink" ? "text-[#A78BFA]" : "text-[#DDA288]"
+                      }`}
+                    />
+                    <FourPointStar
+                      className={`w-4 h-4 absolute right-1 bottom-8 z-20 ${
+                        theme === "ink" ? "text-[#DDD6FE]" : "text-[#C87965]"
+                      }`}
+                    />
+
+                    {/* Organic Masked Campus Frame */}
+                    <div
+                      className={`relative w-full h-full overflow-hidden shadow-lg transition-all duration-500 ${
+                        theme === "ink"
+                          ? "rounded-[48%_52%_44%_56%/54%_42%_58%_46%] border border-white/15 opacity-55 mix-blend-lighten"
+                          : "rounded-[54%_46%_48%_52%/42%_54%_46%_58%] border border-white/60"
+                      }`}
+                    >
+                      <img
+                        src="/sgt-campus.jpg"
+                        alt="SGT University campus courtyard and main academic block"
+                        className="w-full h-full object-cover object-center scale-[1.03]"
+                      />
+                      {theme === "paper" ? (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-tr from-[#FAF6F2]/30 via-transparent to-[#F6DFD2]/20"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-tr from-[#0B0A12]/70 via-[#8B5CF6]/20 to-transparent"
+                        />
+                      )}
+                    </div>
+
+                    {/* Handwritten editorial caption integrated into sky */}
+                    <div
+                      className={`hidden sm:block absolute top-5 right-7 z-20 text-right -rotate-3 pointer-events-none ${
+                        theme === "ink"
+                          ? "text-[#E9D5FF]/85"
+                          : "text-[#4A1525]/80"
+                      }`}
+                    >
+                      <span className="font-script text-[19px] leading-tight block">
+                        More than a university.
+                      </span>
+                      <span className="font-script text-[19px] leading-tight block">
+                        A community.
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
+            </section>
 
-      {/* PICKS FOR YOU */}
-      <section id="picks" className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex items-end justify-between gap-4 mb-6">
-          <div>
-            <span className="text-xs font-semibold text-[#111827]">
-              Curated for your interests
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">
-              Picks for you
-            </h2>
-          </div>
-          <Link
-            to="/events"
-            className="text-xs font-semibold text-[#111827] hover:underline flex items-center gap-1"
-          >
-            All 20 Events <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+            {/* EXPLORE CLUBS HORIZONTAL DISCOVERY SECTION */}
+            <section aria-label="Explore Clubs" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <FourPointStar className="w-4 h-4 text-[var(--accent-highlight)]" />
+                  <h2 className="font-display font-bold text-lg tracking-tight text-[var(--ink-heading)]">
+                    Explore Clubs
+                  </h2>
+                </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {pickedEvents.map((event) => (
-            <EventCard key={event._id} event={event} />
-          ))}
-        </div>
-      </section>
-
-      {/* UPCOMING EVENTS TIMELINE */}
-      <section
-        id="timeline"
-        className="border-y border-[var(--border)] bg-[var(--surface)] py-12 my-6"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-7">
-            <div>
-              <span className="stamp-badge bg-[#F4F4F5] text-[#111827] border-[#E5E7EB] mb-2">
-                This week on campus
-              </span>
-              <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">
-                Upcoming events timeline
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {["All", "Workshop", "Competition", "Hackathon", "Free", "Paid"].map(
-                (f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setEventTypeFilter(f)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-                      eventTypeFilter === f
-                        ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] zine-shadow-sm"
-                        : "bg-[var(--bg)] border-[var(--border)] hover:bg-[#F4F4F5] hover:text-[#10B981]"
-                    }`}
+                <div className="flex items-center gap-2">
+                  <div className="hidden sm:flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[440px]">
+                    {CLUB_FILTER_CATEGORIES.slice(0, 5).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setClubCategory(cat)}
+                        className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                          clubCategory === cat
+                            ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                            : "bg-[var(--surface)] border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                  <Link
+                    to="/clubs"
+                    className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center gap-1 ml-1 whitespace-nowrap"
                   >
-                    {f}
-                  </button>
-                )
-              )}
-            </div>
-          </div>
+                    View all <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
 
-          {timelineEvents.length === 0 ? (
-            <EmptyState
-              title="No events match that filter"
-              description="Try switching back to All events to see the full SGT campus week."
-              actionLabel="Reset filter"
-              onAction={() => setEventTypeFilter("All")}
-            />
-          ) : (
-            <div className="space-y-3">
-              {timelineEvents.map((evt) => {
-                const club = approvedClubs.find((c) => c._id === evt.clubId);
-                const reg = registrations.some((r) => r.eventId === evt._id);
-                const bmk = bookmarks.some((b) => b.eventId === evt._id);
-                const tagStyle = getEventTypePillStyle(evt.category);
-                return (
+              {/* Horizontal Image-Led Club Cards Track */}
+              {visibleClubs.length === 0 ? (
+                <EmptyState
+                  title="No clubs in this category yet"
+                  description="Reset the filter to explore all verified SGT University societies."
+                  actionLabel="Show all clubs"
+                  onAction={() => setClubCategory("All")}
+                />
+              ) : (
+                <div className="relative group/track">
                   <div
-                    key={evt._id}
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:shadow-md transition-all"
+                    ref={clubsTrackRef}
+                    className="flex items-stretch gap-3.5 overflow-x-auto no-scrollbar pb-1 scroll-smooth snap-x"
                   >
-                    <div className="flex items-start sm:items-center gap-4">
-                      {/* Pale indigo #F4F4F5 date block */}
-                      <div className="shrink-0 w-16 rounded-xl border border-[#E5E7EB] bg-[#F4F4F5] text-[#111827] text-center py-2">
-                        <div className="text-[11px] font-semibold">
-                          {formatEventDay(evt.startDate).split(",")[0]}
+                    {visibleClubs.map((club) => (
+                      <Link
+                        key={club._id}
+                        to={`/clubs/${club.slug}`}
+                        className="group relative w-[186px] sm:w-[196px] h-[126px] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--border-strong)] shrink-0 snap-start shadow-sm transition-all duration-300 hover:-translate-y-0.5"
+                      >
+                        <img
+                          src={club.coverImage}
+                          alt={club.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/10"
+                        />
+
+                        {club.isRecruiting && (
+                          <span className="absolute top-2.5 left-2.5 rounded-full bg-black/55 backdrop-blur-xs border border-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            Recruiting
+                          </span>
+                        )}
+
+                        <div className="absolute bottom-2.5 left-3 right-2.5 flex items-end justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-[13.5px] text-white leading-tight truncate">
+                              {club.name}
+                            </div>
+                            <div className="text-[11px] text-white/75 truncate mt-0.5">
+                              {club.category}
+                            </div>
+                          </div>
+                          <span className="w-7 h-7 rounded-full border border-white/45 bg-white/10 backdrop-blur-xs text-white flex items-center justify-center shrink-0 group-hover:bg-white group-hover:text-black transition-colors">
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
                         </div>
-                        <div className="font-display text-lg font-extrabold leading-none">
-                          {formatEventDate(evt.startDate).split(" ")[0]}
-                        </div>
-                        <div className="text-[10px] font-medium">
-                          {formatEventDate(evt.startDate).split(" ")[1]}
+                      </Link>
+                    ))}
+                  </div>
+
+                  {/* Next Chevron Control */}
+                  <button
+                    type="button"
+                    onClick={() => scrollClubsTrack(1)}
+                    aria-label="Scroll clubs right"
+                    className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-2 w-8 h-8 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] text-[var(--ink)] shadow-md items-center justify-center hover:scale-105 transition-transform cursor-pointer z-10"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* RIGHT SIDEBAR COLUMN: Upcoming Events + Campus Vibe */}
+          <aside className="xl:col-span-4 space-y-5">
+            {/* UPCOMING EVENTS PANEL */}
+            <section aria-label="Upcoming Events" className="editorial-card p-5">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="font-display font-bold text-[16px] text-[var(--ink-heading)]">
+                  Upcoming Events
+                </h2>
+                <Link
+                  to="/events"
+                  className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center gap-1"
+                >
+                  See all <ArrowRight className="w-3 h-3" />
+                </Link>
+              </div>
+
+              {!activeEvent ? (
+                <div className="py-6 text-center text-xs text-[var(--ink-muted)]">
+                  No upcoming events scheduled right now.
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-3.5 items-stretch mb-4">
+                    <Link
+                      to={`/events/${activeEvent.slug}`}
+                      className="w-[86px] h-[110px] rounded-xl overflow-hidden border border-[var(--border)] shrink-0 block group"
+                    >
+                      <img
+                        src={activeEvent.poster}
+                        alt={activeEvent.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1 flex flex-col justify-between py-0.5">
+                      <div>
+                        <Link
+                          to={`/events/${activeEvent.slug}`}
+                          className="font-display font-bold text-[15px] leading-snug text-[var(--ink)] hover:text-[var(--accent-highlight)] transition-colors line-clamp-2 block"
+                        >
+                          {activeEvent.title}
+                        </Link>
+                        <div className="text-xs text-[var(--ink-muted)] truncate mt-0.5">
+                          {activeEventClub?.name || "SGT University Society"}
                         </div>
                       </div>
 
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span
-                            style={tagStyle}
-                            className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-                          >
-                            {evt.category}
+                      <div className="space-y-1 text-[11.5px] text-[var(--ink-muted)] mt-2">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
+                          <span className="truncate">
+                            {formatEventDate(activeEvent.startDate)} ·{" "}
+                            {formatEventTime(activeEvent.startDate)}
                           </span>
-                          <span className="text-xs font-semibold">
-                            {club?.name || "SGT Club"}
-                          </span>
-                          {evt.price === 0 ? (
-                            <span className="rounded-full border border-[#A7F3D0] px-2.5 py-0.5 text-[11px] font-semibold bg-[#ECFDF5] text-[#047857]">
-                              Free
-                            </span>
-                          ) : (
-                            <span className="rounded-full border border-[#FDE68A] px-2.5 py-0.5 text-[11px] font-semibold bg-[#FEF3C7] text-[#B45309]">
-                              ₹{evt.price}
-                            </span>
-                          )}
                         </div>
+                        <div className="flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
+                          <span className="truncate">{activeEvent.venue}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Registration Action connected to existing toggleRegister */}
+                  {activeEvent.registrationRequired === false ? (
+                    <div className="w-full rounded-full bg-[var(--surface-soft)] border border-[var(--border)] py-2.5 px-4 text-center text-xs font-semibold text-[var(--ink-muted)]">
+                      Open Entry · No Registration Required
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleRegister(activeEvent._id)}
+                      className={`w-full rounded-full py-2.5 px-5 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        isActiveRegistered
+                          ? "bg-[var(--emerald)] text-white shadow-sm"
+                          : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] shadow-sm"
+                      }`}
+                    >
+                      {isActiveRegistered ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" /> Registered · Tap to Cancel
+                        </>
+                      ) : (
+                        <>
+                          Register Now <ArrowRight className="w-3.5 h-3.5" />
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {/* Quick Switcher between next upcoming events */}
+                  {upcomingEvents.length > 1 && (
+                    <div className="mt-3.5 pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
+                        {activeEventUrgency?.urgent
+                          ? activeEventUrgency.label
+                          : `${activeEvent.registrationsCount}/${activeEvent.capacity} seats filled`}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFeaturedEventIdx(
+                              (i) => (i - 1 + upcomingEvents.length) % upcomingEvents.length
+                            )
+                          }
+                          aria-label="Previous upcoming event"
+                          className="w-6 h-6 rounded-full border border-[var(--border)] hover:bg-[var(--surface-soft)] flex items-center justify-center text-[var(--ink-muted)] cursor-pointer"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFeaturedEventIdx((i) => (i + 1) % upcomingEvents.length)
+                          }
+                          aria-label="Next upcoming event"
+                          className="w-6 h-6 rounded-full border border-[var(--border)] hover:bg-[var(--surface-soft)] flex items-center justify-center text-[var(--ink-muted)] cursor-pointer"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+
+            {/* CAMPUS OVERVIEW ("Campus Vibe") */}
+            <section
+              aria-label="Campus Overview"
+              className="editorial-card p-5 relative overflow-hidden"
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="font-display font-bold text-[15px] text-[var(--ink-heading)]">
+                  Campus Vibe
+                </h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-2.5 py-0.5 text-[11px] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--emerald)]" />
+                  Live
+                </span>
+              </div>
+
+              <div className="relative z-10 flex items-end justify-between gap-4">
+                <div>
+                  <div className="font-display text-3xl font-extrabold text-[var(--ink-heading)] leading-none">
+                    {approvedClubs.length}
+                  </div>
+                  <div className="text-xs font-medium text-[var(--ink-muted)] mt-1">
+                    Active Clubs
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 text-right">
+                  <div>
+                    <div className="font-display text-lg font-bold text-[var(--ink)] leading-none">
+                      {publishedEvents.length}
+                    </div>
+                    <div className="text-[11px] text-[var(--ink-muted)] mt-1">
+                      Events
+                    </div>
+                  </div>
+                  <div className="border-l border-[var(--border)] pl-4">
+                    <div className="font-display text-lg font-bold text-[var(--ink)] leading-none">
+                      {totalFollowers.toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[11px] text-[var(--ink-muted)] mt-1">
+                      Follows
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Subtle organic sparkline curve matching reference */}
+              <svg
+                viewBox="0 0 300 44"
+                fill="none"
+                aria-hidden="true"
+                className="w-full h-9 mt-2 text-[var(--accent-highlight)] opacity-45"
+              >
+                <path
+                  d="M0 32 C 45 28, 70 12, 115 24 C 160 36, 195 14, 240 20 C 268 24, 285 16, 300 10"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+
+              <div className="mt-2 pt-3 border-t border-[var(--border)] flex items-center justify-between text-[11.5px] text-[var(--ink-muted)]">
+                <span>{userJoinedCount} clubs joined</span>
+                <span>{userRegisteredCount} events registered</span>
+              </div>
+            </section>
+          </aside>
+        </div>
+
+        {/* BELOW-THE-FOLD: ACTIVITY FEED & PERSONALIZED PICKS */}
+        <div className="mt-10 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Recent Campus Activity Feed */}
+          <section
+            aria-label="Recent Campus Activity"
+            className="xl:col-span-7 editorial-card p-6"
+          >
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-[var(--accent-highlight)]" />
+                <h2 className="font-display font-bold text-lg text-[var(--ink-heading)]">
+                  Recent Campus Activity
+                </h2>
+              </div>
+              <Link
+                to="/notifications"
+                className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center gap-1"
+              >
+                All alerts <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="divide-y divide-[var(--border)]">
+              {activityFeed.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.link}
+                  className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-4 group"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                        {item.kind}
+                      </span>
+                      <span className="text-xs font-semibold text-[var(--ink)]">
+                        {item.clubName}
+                      </span>
+                    </div>
+                    <h3 className="font-display font-bold text-sm text-[var(--ink)] group-hover:text-[var(--accent-highlight)] transition-colors">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-[var(--ink-muted)] line-clamp-2 mt-0.5">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                  <span className="text-[11px] text-[var(--ink-muted)] shrink-0 mt-1">
+                    {formatEventDate(item.date)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          {/* Personalized Events Recommended For You */}
+          <section
+            aria-label="Recommended Events"
+            className="xl:col-span-5 editorial-card p-6"
+          >
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[var(--accent-highlight)]" />
+                <h2 className="font-display font-bold text-lg text-[var(--ink-heading)]">
+                  Tuned to Your Interests
+                </h2>
+              </div>
+              <Link
+                to="/discover"
+                className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center gap-1"
+              >
+                Discover <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-3">
+              {personalizedEvents.map((evt) => {
+                const club = approvedClubs.find((c) => c._id === evt.clubId);
+                const registered = registrations.some(
+                  (r) => r.eventId === evt._id && r.status !== "cancelled"
+                );
+                const bookmarked = bookmarks.some((b) => b.eventId === evt._id);
+                return (
+                  <div
+                    key={evt._id}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={evt.poster}
+                        alt={evt.title}
+                        className="w-12 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
+                      />
+                      <div className="min-w-0">
                         <Link
                           to={`/events/${evt.slug}`}
-                          className="font-display text-lg font-bold hover:text-[#10B981] transition-colors"
+                          className="font-display font-bold text-[13.5px] text-[var(--ink)] hover:text-[var(--accent-highlight)] block truncate"
                         >
                           {evt.title}
                         </Link>
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--ink-muted)] mt-1">
+                        <div className="text-[11.5px] text-[var(--ink-muted)] truncate">
+                          {club?.name || "SGT Club"}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-[var(--ink-muted)] mt-0.5">
                           <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-[#111827]" /> {formatEventTime(evt.startDate)}
+                            <Clock className="w-3 h-3" /> {formatEventDate(evt.startDate)}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#111827]" /> {evt.venue}
+                            <Users className="w-3 h-3" /> {evt.registrationsCount}/{evt.capacity}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => toggleBookmark(evt._id)}
-                        aria-label="Bookmark"
-                        className={`zine-btn p-2 cursor-pointer ${
-                          bmk ? "bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]" : "bg-[var(--surface)]"
+                        aria-label="Save event"
+                        className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                          bookmarked
+                            ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
+                            : "bg-[var(--surface)] border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                         }`}
                       >
-                        <Bookmark className="w-4 h-4" fill={bmk ? "currentColor" : "none"} />
+                        <Bookmark className="w-3.5 h-3.5" fill={bookmarked ? "currentColor" : "none"} />
                       </button>
                       <button
                         type="button"
                         onClick={() => toggleRegister(evt._id)}
-                        className={`zine-btn px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                          reg
-                            ? "bg-[#10B981] text-white border-[#10B981]"
-                            : "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
+                        className={`rounded-xl px-3 py-2 text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                          registered
+                            ? "bg-[var(--emerald)] text-white"
+                            : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)]"
                         }`}
                       >
-                        {reg ? <Check className="w-3.5 h-3.5" /> : <Ticket className="w-3.5 h-3.5" />}
-                        {reg ? "Registered" : "Quick RSVP"}
+                        {registered ? "Going ✓" : "RSVP"}
                       </button>
                     </div>
                   </div>
                 );
               })}
             </div>
-          )}
+          </section>
         </div>
-      </section>
-
-      {/* 3D TRENDING CLUBS CAROUSEL */}
-      <section id="trending" className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-        <div className="mb-6">
-          <span className="text-xs font-semibold text-[#0D9488]">
-            Interactive 3D ring
-          </span>
-          <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">
-            Trending clubs recruiting now
-          </h2>
-        </div>
-
-        <TrendingClubs3D
-          clubs={approvedClubs.filter((c) => c.isRecruiting).slice(0, 7)}
-        />
-      </section>
-
-      {/* SYMMETRIC CLUB DIRECTORY PREVIEW */}
-      <section id="directory" className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-          <div>
-            <span className="text-xs font-semibold text-[#111827]">
-              12 verified SGT societies
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">
-              Club directory preview
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
-              <input
-                type="search"
-                value={clubSearch}
-                onChange={(e) => setClubSearch(e.target.value)}
-                placeholder="Search coding, dance, NSS..."
-                aria-label="Search clubs"
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 py-2 text-sm w-56 sm:w-64"
-              />
-            </div>
-            <Link
-              to="/clubs"
-              className="zine-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] px-4 py-2 text-xs font-semibold shrink-0"
-            >
-              All 12 →
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 mb-6">
-          {clubCategories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setClubCatFilter(cat)}
-              className={`rounded-full border px-3.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
-                clubCatFilter === cat
-                  ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
-                  : "bg-[var(--surface)] border-[var(--border)] hover:bg-[#F4F4F5] hover:text-[#10B981]"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        {filteredClubs.length === 0 ? (
-          <EmptyState
-            title="No matching SGT clubs"
-            description="Try a different keyword or clear the category filter."
-            actionLabel="Show all clubs"
-            onAction={() => {
-              setClubCatFilter("All");
-              setClubSearch("");
-            }}
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredClubs.map((club) => (
-              <ClubCard key={club._id} club={club} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* SYMMETRIC ANNOUNCEMENTS + MY EVENTS BENTO */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div id="announcements" className="lg:col-span-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-2">
-              <Megaphone className="w-6 h-6 text-[#111827]" />
-              Club Bulletins
-            </h2>
-            <span className="text-xs font-medium text-[var(--ink-muted)]">
-              From followed clubs
-            </span>
-          </div>
-
-          <div className="space-y-3.5">
-            {feedAnnouncements.map((ann) => {
-              const club = approvedClubs.find((c) => c._id === ann.clubId);
-              return (
-                <div key={ann._id} className="zine-card p-5 bg-[var(--surface)]">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <Link
-                      to={club ? `/clubs/${club.slug}` : "/clubs"}
-                      className="text-xs font-semibold text-[#111827] hover:underline"
-                    >
-                      {club?.name || "SGT Club"}
-                    </Link>
-                    <span className="rounded-full border border-[#99F6E4] bg-[#F0FDFA] text-[#0D9488] px-2.5 py-0.5 text-[11px] font-semibold">
-                      {ann.tag}
-                    </span>
-                  </div>
-                  <h3 className="font-display font-bold text-base mb-1">{ann.title}</h3>
-                  <p className="text-sm text-[var(--ink-muted)] leading-relaxed">{ann.body}</p>
-                  <div className="mt-2 text-[11px] text-[var(--ink-muted)]">
-                    Posted by {ann.authorName} · {formatEventDate(ann.createdAt)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div id="my-events" className="lg:col-span-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
-              My Events & Saves
-            </h2>
-            <div className="flex rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface)]">
-              <button
-                type="button"
-                onClick={() => setMyTab("registered")}
-                className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                  myTab === "registered"
-                    ? "bg-[#111827] text-white"
-                    : "text-[var(--ink)]"
-                }`}
-              >
-                Passes ({registeredEvents.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setMyTab("bookmarked")}
-                className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                  myTab === "bookmarked"
-                    ? "bg-[#FEF3C7] text-[#B45309]"
-                    : "text-[var(--ink)]"
-                }`}
-              >
-                Saved ({bookmarkedEvents.length})
-              </button>
-            </div>
-          </div>
-
-          <div className="zine-card p-5 bg-[var(--surface)] space-y-3">
-            {(myTab === "registered" ? registeredEvents : bookmarkedEvents).length ===
-            0 ? (
-              <EmptyState
-                title={
-                  myTab === "registered"
-                    ? "No active event passes yet"
-                    : "No saved events yet"
-                }
-                description="Register or bookmark any event from the timeline above to build your week."
-              />
-            ) : (
-              (myTab === "registered" ? registeredEvents : bookmarkedEvents).map(
-                (evt) => {
-                  const club = approvedClubs.find((c) => c._id === evt.clubId);
-                  return (
-                    <div
-                      key={evt._id}
-                      className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#111827]">
-                          {formatEventDate(evt.startDate)} · {formatEventTime(evt.startDate)}
-                        </div>
-                        <Link
-                          to={`/events/${evt.slug}`}
-                          className="font-display font-bold text-sm hover:underline block truncate"
-                        >
-                          {evt.title}
-                        </Link>
-                        <div className="text-xs text-[var(--ink-muted)] truncate">
-                          {evt.venue} · {club?.name}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => downloadEventIcs(evt, club?.name)}
-                          title="Add to Calendar (.ics)"
-                          className="zine-btn bg-[var(--surface)] p-2 cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
-                        {myTab === "registered" ? (
-                          <button
-                            type="button"
-                            onClick={() => toggleRegister(evt._id)}
-                            className="zine-btn bg-[#10B981] text-white border-[#10B981] px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                          >
-                            Registered ✓
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => toggleRegister(evt._id)}
-                            className="zine-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                          >
-                            Quick RSVP
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                }
-              )
-            )}
-          </div>
-        </div>
-      </section>
+      </div>
 
       <Footer />
     </div>

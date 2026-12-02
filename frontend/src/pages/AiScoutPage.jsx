@@ -9,23 +9,23 @@ export default function AiScoutPage() {
 
   return (
     <div>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12">
         <div className="mb-6">
-          <span className="stamp-badge bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4] mb-3">
-            <Sparkles className="w-3 h-3" /> SGT AI Matchmaker
+          <span className="stamp-badge bg-[var(--badge-beta-bg)] text-[var(--badge-beta-ink)] border-[var(--accent-soft-border)] mb-3">
+            <Sparkles className="w-3 h-3" /> SGT AI Assistant · Beta
           </span>
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight">
-            Tell Scout what you{" "}
-            <span className="font-serif-accent font-normal text-[#0D9488]">
-              love doing.
+          <h1 className="font-editorial text-4xl sm:text-5xl font-semibold tracking-tight text-[var(--ink-heading)]">
+            Ask anything about{" "}
+            <span className="italic text-[var(--accent-highlight)]">
+              SGT Campus.
             </span>
           </h1>
-          <p className="text-sm text-[var(--ink-muted)] mt-2 max-w-xl">
-            Ask anything about SGT University, Gurugram clubs, fresher auditions, free workshops, or venues—replies include instant Join and Quick RSVP cards.
+          <p className="text-sm text-[var(--ink-muted)] mt-2 max-w-xl leading-relaxed">
+            Ask about SGT University clubs, joining procedures, fresher auditions, workshops, or campus venues — powered by ClubSync&apos;s live campus directory.
           </p>
         </div>
 
-        <div className="zine-card p-5 sm:p-7 bg-[var(--surface)]">
+        <div className="editorial-card p-5 sm:p-7 bg-[var(--surface)]">
           <AiAssistantPanel initialQuery={initialQuery} />
         </div>
       </div>

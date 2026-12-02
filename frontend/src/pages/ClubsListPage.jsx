@@ -25,22 +25,23 @@ export default function ClubsListPage() {
         !q ||
         c.name.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
-        c.tags.some((t) => t.toLowerCase().includes(q));
+        c.tagline.toLowerCase().includes(q) ||
+        (c.tags || []).some((t) => t.toLowerCase().includes(q));
       return matchCat && matchRec && matchQ;
     });
   }, [approvedClubs, category, recruitingOnly, search]);
 
   return (
     <div>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
-            <span className="stamp-badge bg-[#F4F4F5] text-[#111827] border-[#E5E7EB] mb-3">
-              SGT Club Directory
+            <span className="stamp-badge bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)] mb-3">
+              SGT University Club Directory
             </span>
-            <h1 className="font-display text-4xl sm:text-6xl font-extrabold tracking-tight leading-none">
+            <h1 className="font-editorial text-4xl sm:text-5xl font-semibold tracking-tight leading-none text-[var(--ink-heading)]">
               All {approvedClubs.length} Campus{" "}
-              <span className="font-serif-accent font-normal text-[#111827]">
+              <span className="italic text-[var(--accent-highlight)]">
                 Collectives.
               </span>
             </h1>
@@ -48,14 +49,14 @@ export default function ClubsListPage() {
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search clubs, robotics, dance..."
                 aria-label="Search all clubs"
-                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 py-2.5 text-sm w-64"
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] pl-10 pr-4 py-2.5 text-sm w-64 focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
 
@@ -63,10 +64,10 @@ export default function ClubsListPage() {
               type="button"
               onClick={() => setRecruitingOnly((r) => !r)}
               aria-pressed={recruitingOnly}
-              className={`zine-btn px-4 py-2.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+              className={`editorial-btn rounded-full px-4 py-2.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                 recruitingOnly
-                  ? "bg-[#10B981] text-white border-[#10B981]"
-                  : "bg-[var(--surface)]"
+                  ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
+                  : "bg-[var(--surface)] text-[var(--ink)]"
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" /> Recruiting Now
@@ -82,8 +83,8 @@ export default function ClubsListPage() {
               onClick={() => setCategory(cat)}
               className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                 category === cat
-                  ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] zine-shadow-sm"
-                  : "bg-[var(--surface)] border-[var(--border)] hover:bg-[#F4F4F5] hover:text-[#10B981]"
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
+                  : "bg-[var(--surface)] border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]"
               }`}
             >
               {cat}
