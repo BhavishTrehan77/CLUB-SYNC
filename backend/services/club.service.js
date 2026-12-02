@@ -43,6 +43,30 @@ const GetMyClub=async(userId)=>{
   return clubs
 }
 
+
+const getApprovedClubById = async (clubId) => {
+    const club = await Club.findOne({
+        _id: clubId,
+        status: "approved"
+    }).populate("createdBy", "name email");
+
+    return club;
+};
+
+const getPendingClubs = async () => {
+    const clubs = await Club.find({
+        status: "pending"
+    })
+        .populate("createdBy", "name email")
+        .sort({ createdAt: 1 });
+
+    return clubs;
+};
+
+
+
+
+
 const GetAllClubs=async()=>{
   const clubs=await Club.find({
     status:"approved"
@@ -51,4 +75,4 @@ const GetAllClubs=async()=>{
 }
 
 
-module.exports = {createClub,GetMyClub,GetAllClubs};
+module.exports = {createClub,GetMyClub,GetAllClubs,getApprovedClubById,getPendingClubs};
