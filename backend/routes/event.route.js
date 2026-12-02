@@ -12,3 +12,5 @@ router.get("/",getEventsController)
 router.get("/:eventId",getEventByIdController)
 
 router.get("/myEvents",AuthMiddleware,getMyEventController)
+
+module.exports = router
