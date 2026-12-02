@@ -28,5 +28,28 @@ app.use("/api/events",eventRoutes)
 
 // this is server
 
+app.use((error, req, res, next) => {
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    const statusCode = error.code === 11000
+        ? 409
+        : error.statusCode || error.status || (
+            error.name === "ValidationError" ? 400 : 500
+        );
+    const message = error.code === 11000
+        ? "An account with this email already exists."
+        : statusCode >= 500
+            ? "An unexpected server error occurred."
+            : error.message;
+
+    console.error("Request error:", error.message);
+
+    return res.status(statusCode).json({
+        success: false,
+        message
+    });
+});
 
 app.listen(3000)

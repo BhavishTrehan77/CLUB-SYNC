@@ -3,4 +3,4 @@ services:
     image: redis:7
     container_name: club-sync-redis
     ports:
-      - "6380:6380"
+      - "6380:6379"

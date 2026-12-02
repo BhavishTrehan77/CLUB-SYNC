@@ -1,19 +1,16 @@
 import { Link } from "react-router-dom";
-import { Users, MapPin, ArrowUpRight, Check, Plus } from "lucide-react";
-import TiltCard from "../ui/TiltCard";
+import { Users, MapPin, ArrowUpRight, Check, Plus, Bookmark } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 
 export default function ClubCard({ club }) {
-  const { memberships, toggleFollowClub } = useApp();
+  const { memberships, savedClubs, toggleFollowClub, toggleSaveClub } = useApp();
   const following = memberships.some(
     (m) => m.clubId === club._id && m.status === "active"
   );
+  const saved = savedClubs.some((s) => s.clubId === club._id);
 
   return (
-    <TiltCard
-      maxTilt={5}
-      className="zine-card flex flex-col justify-between overflow-hidden group h-full"
-    >
+    <article className="editorial-card flex flex-col justify-between overflow-hidden group h-full hover:-translate-y-0.5">
       <Link
         to={`/clubs/${club.slug}`}
         className="block relative h-44 overflow-hidden border-b border-[var(--border)] bg-[var(--surface-alt)]"
@@ -25,32 +22,53 @@ export default function ClubCard({ club }) {
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         <div
-          style={{ backgroundColor: club.accentColor }}
-          className="absolute top-3 left-3 rounded-full border border-[#E5E7EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#111827] z-10"
-        >
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"
+        />
+        <span className="absolute top-3 left-3 rounded-full bg-[var(--surface)]/95 backdrop-blur-xs border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)] z-10">
           {club.category}
-        </div>
+        </span>
         {club.isRecruiting && (
-          <div className="absolute bottom-3 right-3 rounded-full bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0] px-2.5 py-0.5 text-[11px] font-semibold z-10">
+          <span className="absolute bottom-3 left-3 rounded-full bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border border-[var(--emerald)]/30 px-2.5 py-0.5 text-[11px] font-semibold z-10">
             Recruiting
-          </div>
+          </span>
         )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleSaveClub(club._id);
+          }}
+          aria-label={saved ? "Remove saved club" : "Save club"}
+          aria-pressed={saved}
+          className={`absolute top-3 right-3 p-1.5 rounded-full border backdrop-blur-xs transition-colors z-10 cursor-pointer ${
+            saved
+              ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/40"
+              : "bg-black/40 text-white border-white/25 hover:bg-black/60"
+          }`}
+        >
+          <Bookmark className="w-3.5 h-3.5" fill={saved ? "currentColor" : "none"} />
+        </button>
       </Link>
 
       <div className="p-5 flex-1 flex flex-col justify-between">
         <div>
           <div className="flex items-start justify-between gap-3 mb-2">
-            <Link to={`/clubs/${club.slug}`} className="hover:text-[#10B981] transition-colors">
-              <h3 className="font-display text-lg font-bold leading-snug tracking-tight">
+            <Link
+              to={`/clubs/${club.slug}`}
+              className="hover:text-[var(--accent-highlight)] transition-colors"
+            >
+              <h3 className="font-display text-[17px] font-bold leading-snug tracking-tight text-[var(--ink-heading)]">
                 {club.name}
               </h3>
             </Link>
-            <div className="w-9 h-9 rounded-xl shrink-0 border border-[var(--border)] bg-[#F4F4F5] text-[#111827] text-xs font-bold flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl shrink-0 border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center">
               {club.logo}
             </div>
           </div>
 
-          <p className="text-sm text-[var(--ink-muted)] line-clamp-2 mb-3">
+          <p className="text-[13.5px] text-[var(--ink-muted)] line-clamp-2 mb-3 leading-relaxed">
             {club.tagline}
           </p>
 
@@ -58,7 +76,7 @@ export default function ClubCard({ club }) {
             {club.tags?.slice(0, 3).map((tag) => (
               <span
                 key={tag}
-                className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-2.5 py-0.5 text-[11px] font-medium"
+                className="rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]"
               >
                 #{tag}
               </span>
@@ -69,11 +87,11 @@ export default function ClubCard({ club }) {
         <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
           <div className="text-xs text-[var(--ink-muted)] space-y-0.5 min-w-0">
             <div className="flex items-center gap-1 font-medium">
-              <Users className="w-3.5 h-3.5 shrink-0" />
+              <Users className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
               <span>{club.followersCount} followers</span>
             </div>
             <div className="flex items-center gap-1 truncate">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
               <span className="truncate">{club.meetingSpot.split("—")[0]}</span>
             </div>
           </div>
@@ -86,25 +104,25 @@ export default function ClubCard({ club }) {
                 toggleFollowClub(club._id);
               }}
               aria-pressed={following}
-              className={`zine-btn px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer ${
+              className={`editorial-btn px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer ${
                 following
-                  ? "bg-[#10B981] text-white border-[#10B981]"
+                  ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
                   : "bg-[var(--surface)] text-[var(--ink)]"
               }`}
             >
               {following ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              {following ? "Joined" : "Follow"}
+              {following ? "Joined" : "Join"}
             </button>
             <Link
               to={`/clubs/${club.slug}`}
               aria-label={`Open ${club.name}`}
-              className="zine-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] p-1.5"
+              className="editorial-btn bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] p-1.5"
             >
               <ArrowUpRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
       </div>
-    </TiltCard>
+    </article>
   );
 }

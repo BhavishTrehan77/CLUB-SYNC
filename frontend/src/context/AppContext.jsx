@@ -2,15 +2,33 @@ import { createContext, useContext, useState, useEffect, useCallback } from "rea
 import { api } from "../lib/api";
 
 const AppContext = createContext(null);
+const AUTH_SESSION_KEY = "clubsync_auth_session";
+
+function readAuthSession() {
+  try {
+    const storedSession = window.sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!storedSession) return null;
+
+    const session = JSON.parse(storedSession);
+    return session.accessToken && session.user ? session : null;
+  } catch {
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+    return null;
+  }
+}
 
 export function AppProvider({ children }) {
   const [theme, setTheme] = useState("paper");
-  const [user, setUser] = useState(() => api.getCurrentUser());
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [authSession, setAuthSession] = useState(readAuthSession);
+  const [user, setUser] = useState(() =>
+    authSession ? api.setCurrentUser(authSession.user) : api.getCurrentUser()
+  );
+  const isAuthenticated = Boolean(authSession);
   const [clubs, setClubs] = useState(() => api.getClubs({ includePending: true }));
   const [events, setEvents] = useState(() => api.getEvents({ includeDrafts: true }));
   const [registrations, setRegistrations] = useState(() => api.getRegistrations());
   const [bookmarks, setBookmarks] = useState(() => api.getBookmarks());
+  const [savedClubs, setSavedClubs] = useState(() => api.getSavedClubs());
   const [memberships, setMemberships] = useState(() => api.getMemberships());
   const [announcements, setAnnouncements] = useState(() => api.getAnnouncements());
   const [notifications, setNotifications] = useState(() => api.getNotifications());
@@ -20,20 +38,37 @@ export function AppProvider({ children }) {
   const [confettiBurst, setConfettiBurst] = useState(0);
   const [aiWidgetOpen, setAiWidgetOpen] = useState(false);
 
+  const applyThemeToDom = useCallback((nextTheme) => {
+    document.documentElement.setAttribute("data-theme", nextTheme);
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute("content", nextTheme === "ink" ? "dark" : "light");
+    }
+  }, []);
+
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("clubsync_theme") || "paper";
     setTheme(savedTheme);
-    document.documentElement.setAttribute("data-theme", savedTheme);
-  }, []);
+    applyThemeToDom(savedTheme);
+
+    const handleStorage = (e) => {
+      if (e.key === "clubsync_theme" && e.newValue) {
+        setTheme(e.newValue);
+        applyThemeToDom(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [applyThemeToDom]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === "paper" ? "ink" : "paper";
-      document.documentElement.setAttribute("data-theme", next);
+      applyThemeToDom(next);
       window.localStorage.setItem("clubsync_theme", next);
       return next;
     });
-  }, []);
+  }, [applyThemeToDom]);
 
   const addToast = useCallback((message, tone = "default") => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -50,6 +85,7 @@ export function AppProvider({ children }) {
     setEvents([...api.getEvents({ includeDrafts: true })]);
     setRegistrations([...api.getRegistrations(current._id)]);
     setBookmarks([...api.getBookmarks(current._id)]);
+    setSavedClubs([...api.getSavedClubs(current._id)]);
     setMemberships([...api.getMemberships(current._id)]);
     setAnnouncements([...api.getAnnouncements()]);
     setNotifications([...api.getNotifications()]);
@@ -57,10 +93,28 @@ export function AppProvider({ children }) {
     setModerationQueue([...api.getModerationQueue()]);
   }, []);
 
+  const establishSession = useCallback((session) => {
+    const authenticatedUser = api.setCurrentUser(session.user);
+    const nextSession = {
+      accessToken: session.accessToken,
+      user: authenticatedUser,
+    };
+
+    window.sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(nextSession));
+    setAuthSession(nextSession);
+    setUser(authenticatedUser);
+    return authenticatedUser;
+  }, []);
+
+  const logout = useCallback(() => {
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+    setAuthSession(null);
+    setUser(api.resetCurrentUser());
+  }, []);
+
   const switchRole = useCallback(
     (role) => {
       const nextUser = api.switchRole(role);
-      setIsAuthenticated(true);
       syncAll();
       addToast(`Switched demo view → ${nextUser.name} (${role.replace("_", " ")})`, "lime");
       return nextUser;
@@ -89,6 +143,16 @@ export function AppProvider({ children }) {
       syncAll();
       addToast(bookmarked ? "Saved to your bookmarks" : "Removed from bookmarks", "default");
       return bookmarked;
+    },
+    [syncAll, addToast]
+  );
+
+  const toggleSaveClub = useCallback(
+    (clubId) => {
+      const saved = api.toggleSaveClub(clubId);
+      syncAll();
+      addToast(saved ? "Club saved to My Space" : "Removed from saved clubs", "default");
+      return saved;
     },
     [syncAll, addToast]
   );
@@ -132,7 +196,8 @@ export function AppProvider({ children }) {
         toggleTheme,
         user,
         isAuthenticated,
-        setIsAuthenticated,
+        establishSession,
+        logout,
         switchRole,
         clubs,
         approvedClubs,
@@ -141,6 +206,7 @@ export function AppProvider({ children }) {
         publishedEvents,
         registrations,
         bookmarks,
+        savedClubs,
         memberships,
         announcements,
         notifications,
@@ -154,6 +220,7 @@ export function AppProvider({ children }) {
         setAiWidgetOpen,
         toggleRegister,
         toggleBookmark,
+        toggleSaveClub,
         toggleFollowClub,
         markNotificationRead,
         markAllNotificationsRead,

@@ -61,16 +61,16 @@ export default function EventDetailPage() {
 
   return (
     <div>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12">
         <Link
           to="/events"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold hover:text-[#10B981] mb-6"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] mb-5"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Events Calendar
         </Link>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5 zine-card overflow-hidden">
+          <div className="lg:col-span-5 editorial-card overflow-hidden">
             <img
               src={event.poster}
               alt={event.title}
@@ -80,8 +80,8 @@ export default function EventDetailPage() {
               <span
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
                   event.price === 0
-                    ? "bg-[#ECFDF5] text-[#047857]"
-                    : "bg-[#FEF3C7] text-[#B45309]"
+                    ? "bg-[var(--emerald-soft)] text-[var(--emerald-ink)]"
+                    : "bg-[var(--amber-soft)] text-[var(--amber-ink)]"
                 }`}
               >
                 {event.price === 0 ? "Free for SGTians" : `Entry fee: ₹${event.price}`}
@@ -93,24 +93,24 @@ export default function EventDetailPage() {
           </div>
 
           <div className="lg:col-span-7 space-y-6">
-            <div className="zine-card p-6 sm:p-8">
+            <div className="editorial-card p-6 sm:p-8">
               <div className="flex flex-wrap items-center gap-2 mb-3">
                 {urgency.urgent && (
-                  <span className="rounded-full bg-[#FFF1F2] text-[#BE123C] border border-[#FECDD3] px-3 py-0.5 text-xs font-semibold flex items-center gap-1">
+                  <span className="rounded-full bg-[var(--rose-soft)] text-[var(--rose-ink)] border border-[var(--rose)]/30 px-3 py-0.5 text-xs font-semibold flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" /> {urgency.label}
                   </span>
                 )}
                 {club && (
                   <Link
                     to={`/clubs/${club.slug}`}
-                    className="rounded-full border border-[#E5E7EB] bg-[#F4F4F5] text-[#111827] px-3 py-0.5 text-xs font-semibold hover:underline"
+                    className="rounded-full border border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-[var(--ink-heading)] px-3 py-0.5 text-xs font-semibold hover:underline"
                   >
                     Hosted by {club.name}
                   </Link>
                 )}
               </div>
 
-              <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.04] mb-4">
+              <h1 className="font-editorial text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.06] text-[var(--ink-heading)] mb-4">
                 {event.title}
               </h1>
 
@@ -119,26 +119,26 @@ export default function EventDetailPage() {
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-[#F4F4F5] text-[#111827] p-4">
-                  <div className="text-[11px] font-semibold text-[#111827] mb-1">
-                    Date & Time
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--ink)] p-4">
+                  <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-1">
+                    Date &amp; Time
                   </div>
                   <div className="font-semibold text-sm flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-[#111827]" />
+                    <Calendar className="w-4 h-4 text-[var(--accent-highlight)]" />
                     {formatEventDay(event.startDate)}
                   </div>
-                  <div className="text-xs opacity-80 flex items-center gap-1.5 mt-1">
+                  <div className="text-xs text-[var(--ink-muted)] flex items-center gap-1.5 mt-1">
                     <Clock className="w-3.5 h-3.5" /> {formatEventTime(event.startDate)} –{" "}
                     {formatEventTime(event.endDate)}
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
                   <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-1">
                     Campus Venue
                   </div>
-                  <div className="font-semibold text-sm flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#111827]" />
+                  <div className="font-semibold text-sm flex items-center gap-1.5 text-[var(--ink)]">
+                    <MapPin className="w-4 h-4 text-[var(--accent-highlight)]" />
                     {event.venue}
                   </div>
                   <div className="text-xs text-[var(--ink-muted)] mt-1">
@@ -148,9 +148,9 @@ export default function EventDetailPage() {
               </div>
 
               <div className="mb-6">
-                <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold mb-1.5 text-[var(--ink)]">
                   <span className="flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-[#111827]" /> {event.registrationsCount} registered
+                    <Users className="w-4 h-4 text-[var(--accent-highlight)]" /> {event.registrationsCount} registered
                   </span>
                   <span>
                     {Math.max(0, event.capacity - event.registrationsCount)} / {event.capacity} spots left
@@ -159,39 +159,45 @@ export default function EventDetailPage() {
                 <div className="h-3 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] overflow-hidden">
                   <div
                     style={{ width: `${fillPct}%` }}
-                    className="h-full rounded-full bg-[#111827] transition-all duration-500"
+                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => toggleRegister(event._id)}
-                  className={`zine-btn flex-1 min-w-[180px] py-3.5 px-5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer ${
-                    registered
-                      ? "bg-[#10B981] text-white border-[#10B981]"
-                      : "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
-                  }`}
-                >
-                  {registered ? (
-                    <>
-                      <Check className="w-4 h-4" /> Registered (Cancel)
-                    </>
-                  ) : (
-                    <>
-                      <Ticket className="w-4 h-4" /> Quick RSVP
-                    </>
-                  )}
-                </button>
+                {event.registrationRequired === false ? (
+                  <div className="flex-1 min-w-[180px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] py-3.5 px-5 text-xs sm:text-sm font-semibold text-center text-[var(--ink-muted)]">
+                    Open Entry · No Registration Required
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toggleRegister(event._id)}
+                    className={`editorial-btn flex-1 min-w-[180px] py-3.5 px-5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer ${
+                      registered
+                        ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
+                        : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)]"
+                    }`}
+                  >
+                    {registered ? (
+                      <>
+                        <Check className="w-4 h-4" /> Registered (Cancel)
+                      </>
+                    ) : (
+                      <>
+                        <Ticket className="w-4 h-4" /> Register Now
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => toggleBookmark(event._id)}
-                  className={`zine-btn px-4 py-3.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  className={`editorial-btn px-4 py-3.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                     bookmarked
-                      ? "bg-[#FEF3C7] text-[#B45309] border-[#FDE68A]"
-                      : "bg-[var(--surface)]"
+                      ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
+                      : "bg-[var(--surface)] text-[var(--ink)]"
                   }`}
                 >
                   <Bookmark className="w-4 h-4" fill={bookmarked ? "currentColor" : "none"} />
@@ -204,9 +210,9 @@ export default function EventDetailPage() {
                     downloadEventIcs(event, club?.name);
                     addToast("Downloaded .ics calendar file", "lime");
                   }}
-                  className="zine-btn bg-[var(--surface)] text-[var(--ink)] px-4 py-3.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="editorial-btn bg-[var(--surface)] text-[var(--ink)] px-4 py-3.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Download className="w-4 h-4 text-[#111827]" /> Add to Calendar
+                  <Download className="w-4 h-4 text-[var(--accent-highlight)]" /> Add to Calendar
                 </button>
               </div>
             </div>

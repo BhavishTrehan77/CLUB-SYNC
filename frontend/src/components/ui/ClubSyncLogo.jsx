@@ -1,4 +1,7 @@
+import { useId } from "react";
+
 export function ClubSyncLogo({ size = 36, className = "" }) {
+  const gradId = useId();
   return (
     <svg
       width={size}
@@ -10,35 +13,39 @@ export function ClubSyncLogo({ size = 36, className = "" }) {
       className={className}
     >
       <defs>
-        <linearGradient id="clubsync-grad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#111827" />
-          <stop offset="60%" stopColor="#0D9488" />
-          <stop offset="100%" stopColor="#10B981" />
+        <linearGradient
+          id={gradId}
+          x1="4"
+          y1="4"
+          x2="36"
+          y2="36"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="var(--accent)" />
+          <stop offset="100%" stopColor="var(--accent-secondary)" />
         </linearGradient>
       </defs>
-      <rect width="40" height="40" rx="11" fill="url(#clubsync-grad)" />
-      {/* Interlocking kinetic sync arcs */}
+      {/* Clean outer kinetic ring */}
       <path
-        d="M11.5 23.5C10.2 19.2 12.6 14.3 17 12.8C20.5 11.6 24.2 12.8 26.2 15.6"
-        stroke="#FFFFFF"
-        strokeWidth="2.6"
+        d="M8.5 23.5C6.8 17.8 10.1 11.4 15.8 9.2C20.2 7.5 25.1 8.8 28 12.2"
+        stroke="var(--accent)"
+        strokeOpacity="0.28"
+        strokeWidth="2.2"
         strokeLinecap="round"
       />
       <path
-        d="M28.5 16.5C29.8 20.8 27.4 25.7 23 27.2C19.5 28.4 15.8 27.2 13.8 24.4"
-        stroke="#FFFFFF"
-        strokeWidth="2.6"
+        d="M31.5 16.5C33.2 22.2 29.9 28.6 24.2 30.8C19.8 32.5 14.9 31.2 12 27.8"
+        stroke="var(--accent-secondary)"
+        strokeOpacity="0.45"
+        strokeWidth="2.2"
         strokeLinecap="round"
-        strokeOpacity="0.92"
       />
-      {/* Central 4-point campus spark */}
+      {/* 4-point editorial campus star emblem */}
       <path
-        d="M20 14.5L21.5 18.5L25.5 20L21.5 21.5L20 25.5L18.5 21.5L14.5 20L18.5 18.5L20 14.5Z"
-        fill="#FFFFFF"
+        d="M20 4.5L23.6 16.4L35.5 20L23.6 23.6L20 35.5L16.4 23.6L4.5 20L16.4 16.4L20 4.5Z"
+        fill={`url(#${gradId})`}
       />
-      {/* Orbit nodes */}
-      <circle cx="27.2" cy="14.2" r="2.1" fill="#A7F3D0" />
-      <circle cx="12.8" cy="25.8" r="2.1" fill="#FDA4AF" />
+      <circle cx="20" cy="20" r="2.2" fill="var(--bg)" />
     </svg>
   );
 }
@@ -46,14 +53,14 @@ export function ClubSyncLogo({ size = 36, className = "" }) {
 export function SgtLogoBadge({ className = "" }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-[#1A1A1F] border border-[#E5E7EB] dark:border-[#2E2E36] px-2.5 py-0.5 shadow-xs ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 shadow-xs ${className}`}
     >
       <img
         src="/sgt-logo.jpg"
         alt="SGT University Gurugram crest"
         className="w-4 h-4 rounded-full object-contain bg-white"
       />
-      <span className="text-[11px] font-semibold text-[#111827] dark:text-[#F9FAFB]">
+      <span className="text-[11px] font-semibold text-[var(--ink)]">
         SGT University
       </span>
     </span>

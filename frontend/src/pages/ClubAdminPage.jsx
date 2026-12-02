@@ -192,19 +192,19 @@ export default function ClubAdminPage() {
   const totalRegs = clubEvents.reduce((acc, e) => acc + (e.registrationsCount || 0), 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 pb-24">
-      <div className="zine-card p-6 sm:p-7 bg-gradient-to-r from-[#F4F4F5] via-[var(--surface)] to-[#F0FDFA] dark:from-[#121215] dark:to-[#1A1A1F] mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24">
+      <div className="editorial-card p-6 sm:p-7 bg-[var(--bg-elevated)] mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <span className="stamp-badge bg-[#F0FDFA] text-[#0D9488] border-[#99F6E4]">
+            <span className="stamp-badge bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
               Club Admin Studio
             </span>
-            <span className="text-xs font-semibold text-[#111827]">
+            <span className="text-xs font-semibold text-[var(--accent-highlight)]">
               {managedClub?.name}
             </span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">
-            Manage club, drop events & export rosters.
+          <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--ink-heading)]">
+            Manage club, publish events &amp; export rosters.
           </h1>
         </div>
 
@@ -223,8 +223,8 @@ export default function ClubAdminPage() {
                 onClick={() => setTab(t.id)}
                 className={`rounded-full border px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                   tab === t.id
-                    ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] zine-shadow-sm"
-                    : "bg-[var(--surface)] text-[var(--ink)] border-[var(--border)] hover:bg-[#F4F4F5] hover:text-[#10B981]"
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
+                    : "bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--border)] hover:text-[var(--ink)]"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" /> {t.label}
@@ -237,17 +237,19 @@ export default function ClubAdminPage() {
       {/* TAB 1: PROFILE EDITOR + LIVE PREVIEW */}
       {tab === "profile" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form onSubmit={handleSaveProfile} className="lg:col-span-7 zine-card p-6 space-y-4">
+          <form onSubmit={handleSaveProfile} className="lg:col-span-7 editorial-card p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-              <h2 className="font-display text-xl font-bold">Club Identity Editor</h2>
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
+              <h2 className="font-display text-xl font-bold text-[var(--ink-heading)]">
+                Club Identity Editor
+              </h2>
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-[var(--ink)]">
                 <input
                   type="checkbox"
                   checked={profile.isRecruiting}
                   onChange={(e) =>
                     setProfile((p) => ({ ...p, isRecruiting: e.target.checked }))
                   }
-                  className="w-4 h-4 accent-[#111827]"
+                  className="w-4 h-4"
                 />
                 Recruiting Open
               </label>
@@ -255,18 +257,18 @@ export default function ClubAdminPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="sm:col-span-3">
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Club Name
                 </label>
                 <input
                   type="text"
                   value={profile.name}
                   onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Logo Badge
                 </label>
                 <input
@@ -274,25 +276,25 @@ export default function ClubAdminPage() {
                   maxLength={4}
                   value={profile.logo}
                   onChange={(e) => setProfile((p) => ({ ...p, logo: e.target.value }))}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm font-bold"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm font-bold text-[var(--ink)]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Tagline
               </label>
               <input
                 type="text"
                 value={profile.tagline}
                 onChange={(e) => setProfile((p) => ({ ...p, tagline: e.target.value }))}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Cover Banner Image URL
               </label>
               <input
@@ -301,12 +303,12 @@ export default function ClubAdminPage() {
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, coverImage: e.target.value }))
                 }
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 About Description
               </label>
               <textarea
@@ -315,13 +317,13 @@ export default function ClubAdminPage() {
                 onChange={(e) =>
                   setProfile((p) => ({ ...p, description: e.target.value }))
                 }
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   WhatsApp Group Link
                 </label>
                 <input
@@ -330,11 +332,11 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setProfile((p) => ({ ...p, whatsappLink: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Instagram Link
                 </label>
                 <input
@@ -343,24 +345,24 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setProfile((p) => ({ ...p, instagram: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="zine-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] px-5 py-2.5 text-xs font-semibold flex items-center gap-2 cursor-pointer"
+              className="editorial-btn bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] px-5 py-2.5 text-xs font-semibold flex items-center gap-2 cursor-pointer"
             >
               <Save className="w-4 h-4" /> Save Club Profile
             </button>
           </form>
 
           <div className="lg:col-span-5">
-            <div className="text-xs font-semibold text-[#111827] mb-2">
+            <div className="text-xs font-semibold text-[var(--ink-muted)] mb-2">
               Live Student View Preview
             </div>
-            <div className="zine-card overflow-hidden">
+            <div className="editorial-card overflow-hidden">
               <div className="relative h-44 border-b border-[var(--border)] bg-[var(--surface-alt)]">
                 <img
                   src={profile.coverImage}
@@ -368,18 +370,18 @@ export default function ClubAdminPage() {
                   className="w-full h-full object-cover"
                 />
                 {profile.isRecruiting && (
-                  <span className="absolute top-3 right-3 rounded-full bg-[#10B981] text-white px-3 py-0.5 text-[11px] font-semibold">
+                  <span className="absolute top-3 right-3 rounded-full bg-[var(--emerald)] text-white px-3 py-0.5 text-[11px] font-semibold">
                     Recruiting Now
                   </span>
                 )}
               </div>
               <div className="p-5">
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#111827] border border-[#E5E7EB] font-display font-extrabold text-lg flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-xl bg-[var(--surface-soft)] text-[var(--ink-heading)] border border-[var(--border)] font-display font-extrabold text-lg flex items-center justify-center">
                     {profile.logo || "CL"}
                   </div>
                   <div>
-                    <h3 className="font-display text-xl font-bold leading-tight">
+                    <h3 className="font-display text-xl font-bold leading-tight text-[var(--ink-heading)]">
                       {profile.name}
                     </h3>
                     <p className="text-xs text-[var(--ink-muted)]">{profile.tagline}</p>
@@ -389,11 +391,11 @@ export default function ClubAdminPage() {
                   {profile.description}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <span className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1">
+                  <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1">
                     <MessageCircle className="w-3 h-3" /> WhatsApp Ready
                   </span>
-                  <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1">
-                    <Instagram className="w-3 h-3 text-[#F43F5E]" /> Instagram Linked
+                  <span className="rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1 text-[var(--ink)]">
+                    <Instagram className="w-3 h-3 text-[var(--rose)]" /> Instagram Linked
                   </span>
                 </div>
               </div>
@@ -405,13 +407,13 @@ export default function ClubAdminPage() {
       {/* TAB 2: EVENT MANAGER */}
       {tab === "events" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form onSubmit={handleSaveEvent} className="lg:col-span-5 zine-card p-6 space-y-4">
-            <h2 className="font-display text-xl font-bold border-b border-[var(--border)] pb-3">
+          <form onSubmit={handleSaveEvent} className="lg:col-span-5 editorial-card p-6 space-y-4">
+            <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] border-b border-[var(--border)] pb-3">
               {editingEventId ? "Edit Campus Event" : "Create New Event"}
             </h2>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Event Title
               </label>
               <input
@@ -422,13 +424,13 @@ export default function ClubAdminPage() {
                   setEventForm((f) => ({ ...f, title: e.target.value }))
                 }
                 placeholder="e.g. Typography Zine Jam"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Category
                 </label>
                 <select
@@ -436,7 +438,7 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setEventForm((f) => ({ ...f, category: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 >
                   {["Workshop", "Hackathon", "Competition", "Seminar", "Fest", "Audition"].map(
                     (c) => (
@@ -448,7 +450,7 @@ export default function ClubAdminPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   SGT Venue
                 </label>
                 <select
@@ -456,7 +458,7 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setEventForm((f) => ({ ...f, venue: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 >
                   {SGT_VENUES.map((v) => (
                     <option key={v} value={v}>
@@ -469,7 +471,7 @@ export default function ClubAdminPage() {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Capacity
                 </label>
                 <input
@@ -479,11 +481,11 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setEventForm((f) => ({ ...f, capacity: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Fee (₹)
                 </label>
                 <input
@@ -493,11 +495,11 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setEventForm((f) => ({ ...f, price: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   Date
                 </label>
                 <input
@@ -506,13 +508,13 @@ export default function ClubAdminPage() {
                   onChange={(e) =>
                     setEventForm((f) => ({ ...f, startDate: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2 py-2 text-xs"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--ink)]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Poster Upload Preview
               </label>
               <div className="flex items-center gap-3">
@@ -521,8 +523,8 @@ export default function ClubAdminPage() {
                   alt="Event poster preview"
                   className="w-16 h-20 rounded-xl object-cover border border-[var(--border)] shrink-0"
                 />
-                <label className="zine-btn bg-[var(--surface-alt)] px-3 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5 text-[#111827]" /> Upload Poster
+                <label className="editorial-btn bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer text-[var(--ink)]">
+                  <Upload className="w-3.5 h-3.5" /> Upload Poster
                   <input
                     type="file"
                     accept="image/*"
@@ -534,7 +536,7 @@ export default function ClubAdminPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Description
               </label>
               <textarea
@@ -545,14 +547,14 @@ export default function ClubAdminPage() {
                   setEventForm((f) => ({ ...f, description: e.target.value }))
                 }
                 placeholder="Tell students what to bring and what they'll build..."
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
 
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="zine-btn flex-1 bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="editorial-btn flex-1 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 {editingEventId ? "Update Event" : "Publish Event"}
@@ -561,7 +563,7 @@ export default function ClubAdminPage() {
                 <button
                   type="button"
                   onClick={() => setEditingEventId(null)}
-                  className="zine-btn bg-[var(--surface)] px-3 py-2 text-xs cursor-pointer"
+                  className="editorial-btn bg-[var(--surface)] px-3 py-2 text-xs cursor-pointer text-[var(--ink)]"
                 >
                   Cancel
                 </button>
@@ -570,13 +572,13 @@ export default function ClubAdminPage() {
           </form>
 
           <div className="lg:col-span-7 space-y-3">
-            <h2 className="font-display text-xl font-bold mb-2">
+            <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] mb-2">
               Your Club Events ({clubEvents.length})
             </h2>
             {clubEvents.map((evt) => (
               <div
                 key={evt._id}
-                className="zine-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="editorial-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5">
                   <img
@@ -585,10 +587,12 @@ export default function ClubAdminPage() {
                     className="w-14 h-16 rounded-xl object-cover border border-[var(--border)] shrink-0"
                   />
                   <div>
-                    <div className="text-xs font-semibold text-[#111827]">
+                    <div className="text-xs font-semibold text-[var(--accent-highlight)]">
                       {evt.category} · {formatEventDate(evt.startDate)}
                     </div>
-                    <div className="font-display font-bold text-base">{evt.title}</div>
+                    <div className="font-display font-bold text-base text-[var(--ink-heading)]">
+                      {evt.title}
+                    </div>
                     <div className="text-xs text-[var(--ink-muted)]">
                       {evt.venue} · {evt.registrationsCount}/{evt.capacity} registered
                     </div>
@@ -611,7 +615,7 @@ export default function ClubAdminPage() {
                       });
                     }}
                     aria-label="Edit event"
-                    className="zine-btn bg-[#F4F4F5] text-[#111827] border-[#E5E7EB] p-2 cursor-pointer"
+                    className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] p-2 cursor-pointer"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
@@ -623,7 +627,7 @@ export default function ClubAdminPage() {
                       addToast("Event deleted", "default");
                     }}
                     aria-label="Delete event"
-                    className="zine-btn bg-[var(--surface)] text-[#F43F5E] p-2 cursor-pointer"
+                    className="editorial-btn bg-[var(--surface)] text-[var(--rose)] p-2 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -637,12 +641,12 @@ export default function ClubAdminPage() {
       {/* TAB 3: ANNOUNCEMENTS COMPOSER */}
       {tab === "announcements" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <form onSubmit={handlePostAnnouncement} className="lg:col-span-5 zine-card p-6 space-y-4">
-            <h2 className="font-display text-xl font-bold border-b border-[var(--border)] pb-3">
+          <form onSubmit={handlePostAnnouncement} className="lg:col-span-5 editorial-card p-6 space-y-4">
+            <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] border-b border-[var(--border)] pb-3">
               Broadcast Bulletin
             </h2>
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Headline
               </label>
               <input
@@ -651,17 +655,17 @@ export default function ClubAdminPage() {
                 value={annForm.title}
                 onChange={(e) => setAnnForm((a) => ({ ...a, title: e.target.value }))}
                 placeholder="e.g. Portfolio review session moved to Studio 304"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Tag
               </label>
               <select
                 value={annForm.tag}
                 onChange={(e) => setAnnForm((a) => ({ ...a, tag: e.target.value }))}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               >
                 {["Update", "Urgent", "Recruitment", "Audition", "Opportunity"].map(
                   (t) => (
@@ -673,7 +677,7 @@ export default function ClubAdminPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                 Message Body
               </label>
               <textarea
@@ -681,32 +685,34 @@ export default function ClubAdminPage() {
                 required
                 value={annForm.body}
                 onChange={(e) => setAnnForm((a) => ({ ...a, body: e.target.value }))}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
             </div>
             <button
               type="submit"
-              className="zine-btn w-full bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              className="editorial-btn w-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Megaphone className="w-4 h-4" /> Post to Followers
             </button>
           </form>
 
           <div className="lg:col-span-7 space-y-3">
-            <h2 className="font-display text-xl font-bold mb-2">
+            <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] mb-2">
               Sent Bulletins ({clubAnnouncements.length})
             </h2>
             {clubAnnouncements.map((a) => (
-              <div key={a._id} className="zine-card p-5">
+              <div key={a._id} className="editorial-card p-5">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="rounded-full bg-[#F0FDFA] text-[#0D9488] border border-[#99F6E4] px-2.5 py-0.5 text-[11px] font-semibold">
+                  <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
                     {a.tag}
                   </span>
                   <span className="text-xs text-[var(--ink-muted)]">
                     {formatEventDate(a.createdAt)}
                   </span>
                 </div>
-                <div className="font-display font-bold text-base">{a.title}</div>
+                <div className="font-display font-bold text-base text-[var(--ink-heading)]">
+                  {a.title}
+                </div>
                 <p className="text-sm text-[var(--ink-muted)] mt-1">{a.body}</p>
               </div>
             ))}
@@ -718,15 +724,15 @@ export default function ClubAdminPage() {
       {tab === "analytics" && (
         <div className="space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <div className="zine-card p-5 bg-[#F4F4F5] text-[#111827] border-[#E5E7EB]">
-              <div className="text-xs font-semibold mb-1 flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-[#111827]" /> Club Followers
+            <div className="editorial-card p-5 bg-[var(--surface)]">
+              <div className="text-xs font-semibold mb-1 flex items-center gap-1.5 text-[var(--ink-muted)]">
+                <Users className="w-4 h-4 text-[var(--accent-highlight)]" /> Club Followers
               </div>
-              <div className="font-display text-4xl font-extrabold">
-                <CountUp target={managedClub?.followersCount || 534} />
+              <div className="font-display text-4xl font-extrabold text-[var(--ink-heading)]">
+                <CountUp target={managedClub?.followersCount || 0} />
               </div>
             </div>
-            <div className="zine-card p-5 bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]">
+            <div className="editorial-card p-5 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30">
               <div className="text-xs font-semibold mb-1">
                 Total Registrations
               </div>
@@ -734,7 +740,7 @@ export default function ClubAdminPage() {
                 <CountUp target={totalRegs} />
               </div>
             </div>
-            <div className="zine-card p-5 bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]">
+            <div className="editorial-card p-5 bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
               <div className="text-xs font-semibold mb-1">
                 Active Events
               </div>
@@ -744,8 +750,8 @@ export default function ClubAdminPage() {
             </div>
           </div>
 
-          <div className="zine-card p-6">
-            <h2 className="font-display text-xl font-bold mb-4">
+          <div className="editorial-card p-6">
+            <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] mb-4">
               Registrations per Event
             </h2>
             <div className="space-y-4">
@@ -756,18 +762,18 @@ export default function ClubAdminPage() {
                 );
                 return (
                   <div key={evt._id}>
-                    <div className="flex justify-between text-xs font-semibold mb-1">
+                    <div className="flex justify-between text-xs font-semibold mb-1 text-[var(--ink)]">
                       <span>{evt.title}</span>
                       <span>
                         {evt.registrationsCount} / {evt.capacity} ({pct}%)
                       </span>
                     </div>
-                    <div className="h-4 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] overflow-hidden">
+                    <div className="h-3.5 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] overflow-hidden">
                       <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${pct}%` }}
                         transition={{ duration: 0.8, ease: "easeOut" }}
-                        className="h-full rounded-full bg-[#111827]"
+                        className="h-full rounded-full bg-[var(--accent)]"
                       />
                     </div>
                   </div>
@@ -776,14 +782,16 @@ export default function ClubAdminPage() {
             </div>
           </div>
 
-          <div className="zine-card p-6">
+          <div className="editorial-card p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-3">
-                <h2 className="font-display text-xl font-bold">Registrants</h2>
+                <h2 className="font-display text-xl font-bold text-[var(--ink-heading)]">
+                  Registrants
+                </h2>
                 <select
                   value={selectedEventForReg}
                   onChange={(e) => setSelectedEventForReg(e.target.value)}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-semibold"
+                  className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink)]"
                 >
                   {clubEvents.map((e) => (
                     <option key={e._id} value={e._id}>
@@ -796,7 +804,7 @@ export default function ClubAdminPage() {
               <button
                 type="button"
                 onClick={exportCsv}
-                className="zine-btn bg-[#10B981] text-white border-[#10B981] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" /> Export CSV
               </button>
@@ -816,16 +824,16 @@ export default function ClubAdminPage() {
                 <tbody>
                   {registrants.map((r) => (
                     <tr key={r._id} className="border-b border-[var(--border)]">
-                      <td className="py-2.5 pr-4 font-semibold">{r.user.name}</td>
-                      <td className="py-2.5 pr-4 text-xs">
+                      <td className="py-2.5 pr-4 font-semibold text-[var(--ink)]">{r.user.name}</td>
+                      <td className="py-2.5 pr-4 text-xs text-[var(--ink)]">
                         {r.user.rollNo}
                       </td>
                       <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">
                         {r.user.department}
                       </td>
-                      <td className="py-2.5 pr-4 text-xs">{r.user.email}</td>
+                      <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">{r.user.email}</td>
                       <td className="py-2.5">
-                        <span className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
+                        <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
                           {r.status}
                         </span>
                       </td>

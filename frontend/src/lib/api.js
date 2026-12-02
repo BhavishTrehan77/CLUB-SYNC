@@ -1,7 +1,5 @@
-// Single-file data access layer for ClubSync.
-// Backed by /data/*.js + localStorage persistence for hackathon demo interactivity.
-// To connect to the Express/MongoDB backend in /CLUB-SYNC/backend, replace these
-// functions with fetch() calls to your API routes.
+// Demo club/event data remains localStorage-backed; account authentication uses
+// the Express/MongoDB API in /CLUB-SYNC/backend.
 
 import { INITIAL_USERS, INTEREST_OPTIONS } from "../data/users";
 import { INITIAL_CLUBS } from "../data/clubs";
@@ -19,6 +17,37 @@ import {
 } from "../data/notifications";
 
 const STORAGE_KEY = "clubsync_sgt_store_v7";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "/api/v1"
+).replace(/\/$/, "");
+
+async function requestAuthApi(path, body) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const responseText = await response.text();
+  let payload = null;
+
+  if (responseText) {
+    try {
+      payload = JSON.parse(responseText);
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok || !payload || payload.success === false) {
+    throw new Error(
+      payload?.message || `Request failed with status ${response.status}.`
+    );
+  }
+
+  return payload.data;
+}
 
 function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -32,6 +61,7 @@ function createInitialState() {
     events: clone(INITIAL_EVENTS),
     registrations: clone(INITIAL_REGISTRATIONS),
     bookmarks: clone(INITIAL_BOOKMARKS),
+    savedClubs: [],
     memberships: clone(INITIAL_MEMBERSHIPS),
     announcements: clone(INITIAL_ANNOUNCEMENTS),
     notifications: clone(INITIAL_NOTIFICATIONS),
@@ -81,11 +111,63 @@ export const api = {
     return INTEREST_OPTIONS;
   },
 
+  loginAccount({ email, password }) {
+    return requestAuthApi("/login", { email, password });
+  },
+
+  registerAccount({ name, email, password }) {
+    return requestAuthApi("/Register", { name, email, password });
+  },
+
+  requestPasswordReset(email) {
+    return requestAuthApi("/forgot", { email });
+  },
+
+  resetPassword(token, newPassword) {
+    return requestAuthApi(`/reset/${encodeURIComponent(token)}`, {
+      newPassword,
+    });
+  },
+
   getCurrentUser() {
     const store = getStore();
     return (
       store.users.find((u) => u._id === store.currentUserId) || store.users[0]
     );
+  },
+
+  setCurrentUser(user) {
+    const store = getStore();
+    const currentUser = {
+      ...user,
+      department: user.department || "SGT Student",
+      year: user.year || "Campus Pass",
+      interests: user.interests || ["Design", "Coding"],
+      avatarInitials:
+        user.avatarInitials ||
+        user.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+      avatarColor: user.avatarColor || "#EEF0FF",
+    };
+    const userIndex = store.users.findIndex(
+      (storedUser) => storedUser._id === currentUser._id
+    );
+
+    if (userIndex >= 0) {
+      store.users[userIndex] = currentUser;
+    } else {
+      store.users.push(currentUser);
+    }
+
+    store.currentUserId = currentUser._id;
+    saveStore(store);
+    return currentUser;
+  },
+
+  resetCurrentUser() {
+    const store = getStore();
+    store.currentUserId = "usr_student_01";
+    saveStore(store);
+    return this.getCurrentUser();
   },
 
   getUsers() {
@@ -412,6 +494,36 @@ export const api = {
     }
     saveStore(store);
     return bookmarked;
+  },
+
+  getSavedClubs(userId) {
+    const store = getStore();
+    const uid = userId || store.currentUserId;
+    return (store.savedClubs || []).filter((s) => s.userId === uid);
+  },
+
+  toggleSaveClub(clubId) {
+    const store = getStore();
+    if (!Array.isArray(store.savedClubs)) store.savedClubs = [];
+    const uid = store.currentUserId;
+    const idx = store.savedClubs.findIndex(
+      (s) => s.userId === uid && s.clubId === clubId
+    );
+    let saved = false;
+    if (idx >= 0) {
+      store.savedClubs.splice(idx, 1);
+      saved = false;
+    } else {
+      store.savedClubs.push({
+        _id: `savc_${Date.now()}`,
+        userId: uid,
+        clubId,
+        createdAt: new Date().toISOString(),
+      });
+      saved = true;
+    }
+    saveStore(store);
+    return saved;
   },
 
   // --- Announcements ---
