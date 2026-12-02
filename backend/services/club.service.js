@@ -38,6 +38,11 @@ const {generateSlug} = require("../utils/generateSlug.js");
   return club;
 };
 
+const GetMyClub=async(userId)=>{
+  const clubs=await Club.find({createdBy:userId}).sort({createdAt: -1 })
+  return clubs
+}
+
 
 const getApprovedClubById = async (clubId) => {
     const club = await Club.findOne({
@@ -60,4 +65,14 @@ const getPendingClubs = async () => {
 
 
 
-module.exports = {createClub,getApprovedClubById,getPendingClubs};
+
+
+const GetAllClubs=async()=>{
+  const clubs=await Club.find({
+    status:"approved"
+  }).sort({createdAt:-1})
+  return clubs
+}
+
+
+module.exports = {createClub,GetMyClub,GetAllClubs,getApprovedClubById,getPendingClubs};

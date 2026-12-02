@@ -1,5 +1,9 @@
-const { createClub , getApprovedClubById , getPendingClubs } = require("../services/club.service.js");
+
+
 const mongoose=require("mongoose");
+
+const { createClub, GetMyClub, GetAllClubs , getApprovedClubById , getPendingClubs} = require("../services/club.service.js");
+
 
 const createClubController = async (req, res) => {
   try {
@@ -20,6 +24,7 @@ const createClubController = async (req, res) => {
     });
   }
 };
+
 
 const getClubById = async (req, res) => {
     try {
@@ -84,4 +89,39 @@ const getpendingClubs = async (req, res) => {
 
 
 
-module.exports = {createClubController , getClubById , getpendingClubs};
+
+
+const GetMyController=async(req,resp)=>{
+  try{
+    const response=await GetMyClub(req.user.id)
+     return resp.status(200).json({
+            success: true,
+            count: response.length,
+            response
+        });
+  }catch(err){
+    resp.json({
+      success:false,
+      message:err.message
+    })
+  }
+}
+
+const GetAllClubController=async(req,resp)=>{
+  try{
+    const response=await GetAllClubs()
+      return resp.status(200).json({
+            success: true,
+            count: response.length,
+            response
+        });
+  }catch(err){
+    resp.json({
+      success:false,
+      message:err.message
+    })
+  }
+}
+
+module.exports = {createClubController,GetMyController,GetAllClubController, getClubById , getpendingClubs};
+

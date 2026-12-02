@@ -1,6 +1,7 @@
 const express=require('express')
 const { default: mongoose } = require('mongoose')
 const UserRouter = require('./routes/user.route')
+const AuthMiddleware = require('./middleware/auth.middleware')
 require('dotenv').config()
 const clubRoutes = require("./routes/club.route");
 
@@ -15,6 +16,8 @@ async function connection(){
 }
 
 connection()
+
+
 
 
 app.use("/api/v1",UserRouter)

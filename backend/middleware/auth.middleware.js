@@ -3,7 +3,7 @@ const AuthMiddleware=async(req,resp,next)=>{
     try{
     const AuthHeader=req.headers.authorization
     if(!AuthHeader || !AuthHeader.startsWith('Bearer ')){
-        throw new Error("header nto found")
+        throw new Error("header not found")
     }
     const token=AuthHeader.split(" ")[1]
     const decode=jwt.verify(token,process.env.AccSecKey)
@@ -19,5 +19,4 @@ const AuthMiddleware=async(req,resp,next)=>{
     }
 }
 
-
-module.exports={AuthMiddleware};
+module.exports={AuthMiddleware}
