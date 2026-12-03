@@ -40,7 +40,9 @@ app.use((error, req, res, next) => {
             error.name === "ValidationError" ? 400 : 500
         );
     const message = error.code === 11000
-        ? "An account with this email already exists."
+        ? (error.keyPattern?.registrationNumber
+            ? "An account with this 9-digit registration number already exists."
+            : "An account with this email already exists.")
         : statusCode >= 500
             ? "An unexpected server error occurred."
             : error.message;
