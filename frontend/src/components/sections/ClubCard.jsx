@@ -1,6 +1,9 @@
 import { Link } from "react-router-dom";
 import { Users, MapPin, ArrowUpRight, Check, Plus, Bookmark, Clock } from "lucide-react";
 import { useApp } from "../../context/AppContext";
+import { extractId } from "../../lib/dateUtils";
+import { ClubLogo } from "../ui/ClubMedia";
+import { getClubCoverUrl } from "../../lib/media";
 
 export default function ClubCard({ club }) {
   const {
@@ -11,9 +14,9 @@ export default function ClubCard({ club }) {
     toggleSaveClub,
   } = useApp();
 
-  const membership = memberships.find((m) => m.clubId === club._id);
+  const membership = memberships.find((m) => extractId(m.clubId) === club._id);
   const status = membership?.status; // "active" | "pending" | "rejected" | undefined
-  const saved = savedClubs.some((s) => s.clubId === club._id);
+  const saved = savedClubs.some((s) => extractId(s.targetId || s.clubId) === club._id);
 
   const handleMembershipAction = (e) => {
     e.preventDefault();
@@ -31,7 +34,7 @@ export default function ClubCard({ club }) {
         className="block relative h-44 overflow-hidden border-b border-[var(--border)] bg-[var(--surface-alt)]"
       >
         <img
-          src={club.coverImage}
+          src={getClubCoverUrl(club.coverImage)}
           alt={club.name}
           loading="lazy"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -78,9 +81,10 @@ export default function ClubCard({ club }) {
                 {club.name}
               </h3>
             </Link>
-            <div className="w-9 h-9 rounded-xl shrink-0 border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center">
-              {club.logo}
-            </div>
+            <ClubLogo
+              club={club}
+              className="w-9 h-9 rounded-xl shrink-0 border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center"
+            />
           </div>
 
           <p className="text-[13.5px] text-[var(--ink-muted)] line-clamp-2 mb-3 leading-relaxed">
@@ -107,7 +111,7 @@ export default function ClubCard({ club }) {
             </div>
             <div className="flex items-center gap-1 truncate">
               <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
-              <span className="truncate">{club.meetingSpot.split("—")[0]}</span>
+              <span className="truncate">{(club.meetingSpot || "Campus").split("—")[0]}</span>
             </div>
           </div>
 

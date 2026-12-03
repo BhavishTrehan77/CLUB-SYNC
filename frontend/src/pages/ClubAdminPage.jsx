@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Save,
@@ -11,17 +12,27 @@ import {
   Users,
   Calendar,
   Eye,
-  Upload,
   MessageCircle,
   Instagram,
   Check,
   X,
   UserCheck,
+  CheckCircle2,
+  Building2,
+  Clock,
+  AlertCircle,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { api } from "../lib/api";
 import CountUp from "../components/ui/CountUp";
-import { formatEventDate } from "../lib/dateUtils";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ClubLogo, ImageUploadField } from "../components/ui/ClubMedia";
+import { getClubCoverUrl, resolveMediaUrl } from "../lib/media";
+import {
+  extractId,
+  formatEventDate,
+  toLocalDatetimeInputValue,
+} from "../lib/dateUtils";
 
 const SGT_VENUES = [
   "Design Studio 304, Block D",
@@ -34,58 +45,143 @@ const SGT_VENUES = [
   "SGT Main Turf Ground",
 ];
 
+const DEFAULT_POSTER =
+  "https://images.unsplash.com/photo-1558655146-9f40138edfeb?auto=format&fit=crop&w=900&q=80";
+
 export default function ClubAdminPage() {
   const {
     user,
-    clubs,
-    events,
+    myClubs,
+    approvedClubs,
+    managedEvents,
     announcements,
-    memberships,
     reviewMembershipRequest,
-    syncAll,
+    createAnnouncementLocal,
+    deleteAnnouncement,
+    refreshData,
+    syncVersion,
     addToast,
   } = useApp();
 
-  const managedClub =
-    clubs.find((c) => c._id === user.managedClubId) ||
-    clubs.find((c) => c._id === "club_05") ||
-    clubs[0];
+  const availableClubs = useMemo(() => {
+    if (user.role === "super_admin") return approvedClubs;
+    return Array.isArray(user.managedClubs) ? user.managedClubs : [];
+  }, [user.role, user.managedClubs, approvedClubs]);
+
+  const myProposals = useMemo(() => {
+    if (!user?._id) return [];
+    return myClubs.filter((c) => extractId(c.createdBy) === user._id);
+  }, [myClubs, user?._id]);
+
+  const [selectedClubId, setSelectedClubId] = useState("");
+
+  useEffect(() => {
+    if (availableClubs.length === 0) {
+      setSelectedClubId("");
+      return;
+    }
+    if (!availableClubs.some((c) => c._id === selectedClubId)) {
+      setSelectedClubId(availableClubs[0]._id);
+    }
+  }, [availableClubs, selectedClubId]);
+
+  const managedClub = useMemo(() => {
+    const basic = availableClubs.find((c) => c._id === selectedClubId) || availableClubs[0] || null;
+    if (!basic) return null;
+    return approvedClubs.find((c) => c._id === basic._id) || basic;
+  }, [availableClubs, selectedClubId, approvedClubs]);
 
   const [tab, setTab] = useState("requests");
+  const [requestScope, setRequestScope] = useState("club");
+  const [requestStatusFilter, setRequestStatusFilter] = useState("pending");
+  const [pendingRequests, setPendingRequests] = useState([]);
+  const [allPendingRequests, setAllPendingRequests] = useState([]);
+  const [activeMembers, setActiveMembers] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
 
-  const pendingRequests = useMemo(
-    () => api.getPendingMembershipRequests(managedClub?._id),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [managedClub?._id, memberships]
-  );
+  const loadClubRequestsAndMembers = useCallback(async () => {
+    if (!managedClub?._id) {
+      setPendingRequests([]);
+      setAllPendingRequests([]);
+      setActiveMembers([]);
+      return;
+    }
+    setLoadingRequests(true);
+    try {
+      const [allPending, members, scopedHistory] = await Promise.all([
+        api.getPendingMembershipRequests(""),
+        api.getClubMembers(managedClub._id, { status: "active" }),
+        requestScope === "club" && requestStatusFilter !== "pending"
+          ? api.getClubMembers(managedClub._id, { status: requestStatusFilter })
+          : Promise.resolve(null),
+      ]);
+      setAllPendingRequests(allPending);
+      setActiveMembers(members);
+      if (requestScope === "all") {
+        setPendingRequests(allPending);
+      } else if (requestStatusFilter === "pending") {
+        setPendingRequests(
+          allPending.filter((r) => extractId(r.clubId) === managedClub._id)
+        );
+      } else {
+        setPendingRequests(scopedHistory || []);
+      }
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to load club requests.", "default");
+    } finally {
+      setLoadingRequests(false);
+    }
+  }, [managedClub?._id, requestScope, requestStatusFilter, addToast]);
 
-  const allPendingRequests = useMemo(
-    () => api.getPendingMembershipRequests(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [memberships]
-  );
+  useEffect(() => {
+    loadClubRequestsAndMembers();
+  }, [loadClubRequestsAndMembers, syncVersion]);
 
   const [profile, setProfile] = useState({
-    name: managedClub?.name || "",
-    tagline: managedClub?.tagline || "",
-    logo: managedClub?.logo || "",
-    coverImage: managedClub?.coverImage || "",
-    description: managedClub?.description || "",
-    whatsappLink: managedClub?.whatsappLink || "",
-    instagram: managedClub?.socialLinks?.instagram || "",
-    isRecruiting: managedClub?.isRecruiting ?? true,
+    name: "",
+    tagline: "",
+    logo: "",
+    coverImage: "",
+    description: "",
+    meetingSpot: "",
+    meetingTime: "",
+    whatsappLink: "",
+    instagram: "",
+    website: "",
+    isRecruiting: true,
   });
+
+  useEffect(() => {
+    if (!managedClub) return;
+    setProfile({
+      name: managedClub.name || "",
+      tagline: managedClub.tagline || "",
+      logo: managedClub.logo || "",
+      coverImage: managedClub.coverImage || "",
+      description: managedClub.description || "",
+      meetingSpot: managedClub.meetingSpot || "",
+      meetingTime: managedClub.meetingTime || "",
+      whatsappLink: managedClub.whatsappLink || "",
+      instagram: managedClub.socialLinks?.instagram || "",
+      website: managedClub.socialLinks?.website || "",
+      isRecruiting: managedClub.isRecruiting ?? true,
+    });
+  }, [managedClub]);
 
   const [editingEventId, setEditingEventId] = useState(null);
   const [eventForm, setEventForm] = useState({
     title: "",
     category: "Workshop",
     venue: SGT_VENUES[0],
-    startDate: "2026-12-18T15:30",
+    startDate: toLocalDatetimeInputValue(new Date(Date.now() + 3 * 86400000).toISOString()),
+    endDate: toLocalDatetimeInputValue(new Date(Date.now() + 3 * 86400000 + 7200000).toISOString()),
+    registrationDeadline: toLocalDatetimeInputValue(
+      new Date(Date.now() + 2 * 86400000).toISOString()
+    ),
     capacity: 60,
     price: 0,
-    poster:
-      "https://images.unsplash.com/photo-1558655146-9f40138edfeb?auto=format&fit=crop&w=900&q=80",
+    eligibility: "Open to all university students",
+    poster: DEFAULT_POSTER,
     description: "",
   });
 
@@ -93,111 +189,202 @@ export default function ClubAdminPage() {
     title: "",
     body: "",
     tag: "Update",
-    pinned: false,
   });
 
-  const clubEvents = useMemo(
-    () => events.filter((e) => e.clubId === managedClub?._id),
-    [events, managedClub]
-  );
+  const clubEvents = useMemo(() => {
+    if (!managedClub?._id) return [];
+    return managedEvents.filter((e) => extractId(e.clubId) === managedClub._id);
+  }, [managedEvents, managedClub?._id]);
 
   const clubAnnouncements = useMemo(
-    () => announcements.filter((a) => a.clubId === managedClub?._id),
-    [announcements, managedClub]
+    () => announcements.filter((a) => extractId(a.clubId) === managedClub?._id),
+    [announcements, managedClub?._id]
   );
 
-  const [selectedEventForReg, setSelectedEventForReg] = useState(
-    clubEvents[0]?._id || "evt_01"
-  );
+  const [selectedEventForReg, setSelectedEventForReg] = useState("");
 
-  const registrants = useMemo(
-    () => api.getEventRegistrants(selectedEventForReg),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedEventForReg, events]
-  );
-
-  const handleSaveProfile = (e) => {
-    e.preventDefault();
-    api.updateClub(managedClub._id, {
-      name: profile.name,
-      tagline: profile.tagline,
-      logo: profile.logo,
-      coverImage: profile.coverImage,
-      description: profile.description,
-      whatsappLink: profile.whatsappLink,
-      socialLinks: {
-        ...managedClub.socialLinks,
-        instagram: profile.instagram,
-      },
-      isRecruiting: profile.isRecruiting,
-    });
-    syncAll();
-    addToast("Club profile updated live!", "lime");
-  };
-
-  const handlePosterUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setEventForm((f) => ({ ...f, poster: url }));
-  };
-
-  const handleSaveEvent = (e) => {
-    e.preventDefault();
-    if (!eventForm.title.trim()) return;
-    if (editingEventId) {
-      api.updateEvent(editingEventId, {
-        ...eventForm,
-        startDate: new Date(eventForm.startDate).toISOString(),
-        endDate: new Date(eventForm.startDate).toISOString(),
-        capacity: Number(eventForm.capacity),
-        price: Number(eventForm.price),
-      });
-      addToast("Event updated!", "lime");
-    } else {
-      api.createEvent({
-        ...eventForm,
-        clubId: managedClub._id,
-        startDate: new Date(eventForm.startDate).toISOString(),
-        endDate: new Date(eventForm.startDate).toISOString(),
-      });
-      addToast("New campus event published!", "accent");
+  useEffect(() => {
+    if (clubEvents.length === 0) {
+      setSelectedEventForReg("");
+      return;
     }
+    if (!clubEvents.some((e) => e._id === selectedEventForReg)) {
+      setSelectedEventForReg(clubEvents[0]._id);
+    }
+  }, [clubEvents, selectedEventForReg]);
+
+  const [registrants, setRegistrants] = useState([]);
+  const [loadingRegistrants, setLoadingRegistrants] = useState(false);
+
+  const loadRegistrants = useCallback(async () => {
+    if (!selectedEventForReg) {
+      setRegistrants([]);
+      return;
+    }
+    setLoadingRegistrants(true);
+    try {
+      const list = await api.getEventRegistrants(selectedEventForReg);
+      setRegistrants(list);
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to load registrants.", "default");
+    } finally {
+      setLoadingRegistrants(false);
+    }
+  }, [selectedEventForReg, addToast]);
+
+  useEffect(() => {
+    if (tab === "analytics" && selectedEventForReg) {
+      loadRegistrants();
+    }
+  }, [tab, selectedEventForReg, loadRegistrants, syncVersion]);
+
+  const handleReviewMembership = async (membershipId, decision) => {
+    try {
+      await reviewMembershipRequest(membershipId, decision);
+      await loadClubRequestsAndMembers();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Action failed.", "default");
+    }
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    if (!managedClub?._id) return;
+    try {
+      await api.updateClub(managedClub._id, {
+        name: profile.name,
+        tagline: profile.tagline,
+        logo: profile.logo,
+        coverImage: profile.coverImage,
+        description: profile.description,
+        meetingSpot: profile.meetingSpot,
+        meetingTime: profile.meetingTime,
+        whatsappLink: profile.whatsappLink,
+        socialLinks: {
+          ...managedClub.socialLinks,
+          instagram: profile.instagram,
+          website: profile.website,
+        },
+        isRecruiting: profile.isRecruiting,
+      });
+      await refreshData();
+      addToast("Club profile updated live!", "lime");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to update club.", "default");
+    }
+  };
+
+  const resetEventForm = () => {
     setEditingEventId(null);
     setEventForm({
       title: "",
       category: "Workshop",
       venue: SGT_VENUES[0],
-      startDate: "2026-12-18T15:30",
+      startDate: toLocalDatetimeInputValue(new Date(Date.now() + 3 * 86400000).toISOString()),
+      endDate: toLocalDatetimeInputValue(new Date(Date.now() + 3 * 86400000 + 7200000).toISOString()),
+      registrationDeadline: toLocalDatetimeInputValue(
+        new Date(Date.now() + 2 * 86400000).toISOString()
+      ),
       capacity: 60,
       price: 0,
-      poster:
-        "https://images.unsplash.com/photo-1558655146-9f40138edfeb?auto=format&fit=crop&w=900&q=80",
+      eligibility: "Open to all university students",
+      poster: DEFAULT_POSTER,
       description: "",
     });
-    syncAll();
   };
 
-  const handlePostAnnouncement = (e) => {
+  const handleSaveEvent = async (e) => {
     e.preventDefault();
-    if (!annForm.title.trim()) return;
-    api.createAnnouncement({
-      clubId: managedClub._id,
-      ...annForm,
-    });
-    setAnnForm({ title: "", body: "", tag: "Update", pinned: false });
-    syncAll();
-    addToast("Announcement broadcasted to followers!", "lime");
+    if (!managedClub?._id || !eventForm.title.trim()) return;
+
+    const payload = {
+      title: eventForm.title.trim(),
+      category: eventForm.category,
+      venue: eventForm.venue,
+      startDate: new Date(eventForm.startDate).toISOString(),
+      endDate: new Date(eventForm.endDate || eventForm.startDate).toISOString(),
+      registrationDeadline: eventForm.registrationDeadline
+        ? new Date(eventForm.registrationDeadline).toISOString()
+        : undefined,
+      capacity: Number(eventForm.capacity),
+      price: Number(eventForm.price),
+      eligibility: eventForm.eligibility.trim() || "Open to all university students",
+      poster: eventForm.poster.trim() || DEFAULT_POSTER,
+      description: eventForm.description.trim(),
+      status: "published",
+    };
+
+    try {
+      if (editingEventId) {
+        await api.updateEvent(editingEventId, payload);
+        addToast("Event updated!", "lime");
+      } else {
+        await api.createEvent({
+          ...payload,
+          clubId: managedClub._id,
+        });
+        addToast("New campus event published!", "accent");
+      }
+      resetEventForm();
+      await refreshData();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to save event.", "default");
+    }
+  };
+
+  const handleDeleteEvent = async (eventId) => {
+    try {
+      await api.deleteEvent(eventId);
+      addToast("Event deleted", "default");
+      await refreshData();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to delete event.", "default");
+    }
+  };
+
+  const handleCheckIn = async (registrationId) => {
+    if (!selectedEventForReg) return;
+    try {
+      await api.checkInRegistrant(selectedEventForReg, registrationId);
+      addToast("Student checked in!", "lime");
+      await loadRegistrants();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Check-in failed.", "default");
+    }
+  };
+
+  const handlePostAnnouncement = async (e) => {
+    e.preventDefault();
+    if (!annForm.title.trim() || !managedClub?._id) return;
+    try {
+      await createAnnouncementLocal({
+        clubId: managedClub._id,
+        ...annForm,
+      });
+      setAnnForm({ title: "", body: "", tag: "Update" });
+      addToast("Announcement posted and sent to club members!", "lime");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to post announcement.", "default");
+    }
+  };
+
+  const handleDeleteAnnouncement = async (announcementId) => {
+    try {
+      await deleteAnnouncement(announcementId);
+      addToast("Bulletin deleted", "default");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to delete bulletin.", "default");
+    }
   };
 
   const exportCsv = () => {
-    const headers = ["Name", "Email", "Department", "Year", "RollNo", "Status"];
+    const headers = ["Name", "Email", "RegNo", "Department", "Year", "Status"];
     const rows = registrants.map((r) => [
-      r.user.name,
-      r.user.email,
-      r.user.department || "SGT",
-      r.user.year || "Student",
-      r.user.rollNo || "N/A",
+      r.userId?.name || "Student",
+      r.userId?.email || "",
+      r.userId?.registrationNumber || "N/A",
+      r.userId?.department || "",
+      r.userId?.year || "",
       r.status,
     ]);
     const csv = [headers, ...rows]
@@ -207,11 +394,78 @@ export default function ClubAdminPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${managedClub.slug}-registrants.csv`;
+    a.download = `${managedClub?.slug || "club"}-registrants.csv`;
     a.click();
     URL.revokeObjectURL(url);
     addToast("Exported registrants CSV", "lime");
   };
+
+  if (!managedClub) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-12 space-y-8">
+        <EmptyState
+          title="No clubs assigned to your account"
+          description="Ask a Super Admin to assign you to an approved club before managing club profiles, membership requests, or events."
+          actionLabel="Browse or Propose a Club"
+          onAction={() => window.location.assign("/clubs")}
+        />
+        {myProposals.length > 0 && (
+          <div className="editorial-card p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+              <h2 className="font-display text-lg font-bold text-[var(--ink-heading)]">
+                Your Club Proposals ({myProposals.length})
+              </h2>
+              <Link
+                to="/clubs"
+                className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline"
+              >
+                Open Directory →
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {myProposals.map((club) => (
+                <div
+                  key={club._id}
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-4 flex items-start gap-3"
+                >
+                  <ClubLogo
+                    club={club}
+                    className="w-11 h-11 rounded-xl shrink-0 border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-display font-bold text-sm text-[var(--ink-heading)] truncate">
+                        {club.name}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold capitalize ${
+                          club.status === "approved"
+                            ? "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30"
+                            : club.status === "rejected"
+                            ? "bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30"
+                            : "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
+                        }`}
+                      >
+                        {club.status === "rejected" ? "Declined" : club.status}
+                      </span>
+                    </div>
+                    <div className="text-xs text-[var(--ink-muted)] mt-0.5">
+                      {club.category} · Submitted {formatEventDate(club.createdAt)}
+                    </div>
+                    {club.status === "rejected" && club.rejectionReason && (
+                      <p className="text-xs text-[var(--rose-ink)] mt-1.5">
+                        Reason: {club.rejectionReason}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const totalRegs = clubEvents.reduce((acc, e) => acc + (e.registrationsCount || 0), 0);
 
@@ -219,13 +473,28 @@ export default function ClubAdminPage() {
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24">
       <div className="editorial-card p-6 sm:p-7 bg-[var(--bg-elevated)] mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className="stamp-badge bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
               Club Admin Studio
             </span>
-            <span className="text-xs font-semibold text-[var(--accent-highlight)]">
-              {managedClub?.name}
-            </span>
+            {availableClubs.length > 1 ? (
+              <select
+                value={managedClub._id}
+                onChange={(e) => setSelectedClubId(e.target.value)}
+                aria-label="Select managed club"
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--ink-heading)]"
+              >
+                {availableClubs.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-xs font-semibold text-[var(--accent-highlight)]">
+                {managedClub.name}
+              </span>
+            )}
           </div>
           <h1 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--ink-heading)]">
             Manage club, publish events &amp; export rosters.
@@ -234,11 +503,9 @@ export default function ClubAdminPage() {
 
         <div className="flex flex-wrap gap-2">
           {[
-            {
-              id: "requests",
-              label: `Requests (${pendingRequests.length})`,
-              icon: UserCheck,
-            },
+            { id: "requests", label: `Join Requests (${allPendingRequests.length})`, icon: UserCheck },
+            { id: "members", label: `Members (${activeMembers.length})`, icon: Users },
+            { id: "proposals", label: `Club Proposals (${myProposals.length})`, icon: Building2 },
             { id: "profile", label: "Profile + Preview", icon: Eye },
             { id: "events", label: "Events", icon: Calendar },
             { id: "announcements", label: "Bulletins", icon: Megaphone },
@@ -265,141 +532,327 @@ export default function ClubAdminPage() {
 
       {/* TAB 0: MEMBERSHIP APPROVAL REQUESTS */}
       {tab === "requests" && (
-        <div className="space-y-6">
-          <div className="editorial-card p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4 mb-5">
-              <div>
-                <h2 className="font-display text-xl font-bold text-[var(--ink-heading)]">
-                  Pending Membership Requests — {managedClub?.name}
-                </h2>
-                <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-                  Review student applications, 9-digit registration numbers, and requested roles before approving.
-                </p>
-              </div>
+        <div className="editorial-card p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4 mb-5">
+            <div>
+              <h2 className="font-display text-xl font-bold text-[var(--ink-heading)]">
+                {requestScope === "all"
+                  ? "Pending Join Requests — All Assigned Clubs"
+                  : `Membership Requests — ${managedClub.name}`}
+              </h2>
+              <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                Review student join applications, registration numbers, and requested roles.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {availableClubs.length > 1 && (
+                <div className="flex rounded-full overflow-hidden border border-[var(--border)] bg-[var(--surface-soft)]">
+                  <button
+                    type="button"
+                    onClick={() => setRequestScope("club")}
+                    className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                      requestScope === "club"
+                        ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    This Club
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRequestScope("all")}
+                    className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                      requestScope === "all"
+                        ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                        : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    All Clubs ({allPendingRequests.length})
+                  </button>
+                </div>
+              )}
+
+              {requestScope === "club" && (
+                <div className="flex rounded-full overflow-hidden border border-[var(--border)] bg-[var(--surface-soft)]">
+                  {[
+                    { id: "pending", label: "Pending" },
+                    { id: "active", label: "Approved" },
+                    { id: "rejected", label: "Declined" },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setRequestStatusFilter(f.id)}
+                      className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                        requestStatusFilter === f.id
+                          ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                          : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <span className="stamp-badge bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30">
-                {pendingRequests.length} pending for this club
+                {pendingRequests.length} shown
               </span>
             </div>
+          </div>
 
-            {pendingRequests.length === 0 ? (
-              <div className="py-8 text-center text-sm text-[var(--ink-muted)]">
-                No pending membership requests for {managedClub?.name} right now.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {pendingRequests.map((req) => (
-                  <div
-                    key={req._id}
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-display font-bold text-base text-[var(--ink-heading)]">
-                          {req.applicantName}
+          {loadingRequests ? (
+            <div className="py-8 text-center text-sm text-[var(--ink-muted)]">
+              Loading membership requests...
+            </div>
+          ) : pendingRequests.length === 0 ? (
+            <div className="py-8 text-center text-sm text-[var(--ink-muted)]">
+              No {requestScope === "all" ? "pending" : requestStatusFilter === "active" ? "approved" : requestStatusFilter === "rejected" ? "declined" : "pending"} membership requests right now.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {pendingRequests.map((req) => (
+                <div
+                  key={req._id}
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display font-bold text-base text-[var(--ink-heading)]">
+                        {req.applicantName || req.userId?.name}
+                      </span>
+                      <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
+                        {req.clubId?.name || managedClub.name}
+                      </span>
+                      <span className="rounded-full bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink)]">
+                        Reg. No: {req.registrationNumber || req.userId?.registrationNumber || "N/A"}
+                      </span>
+                      <span className="rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-[var(--ink)]">
+                        Role: {req.role || req.requestedRole || "member"}
+                      </span>
+                      {req.preferredWing && (
+                        <span className="rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                          Wing: {req.preferredWing}
                         </span>
-                        <span className="rounded-full bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink)]">
-                          Reg. No: {req.registrationNumber || "N/A"}
-                        </span>
-                        <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
-                          Role: {req.requestedRole || "member"}
-                        </span>
-                        {req.preferredWing && (
-                          <span className="rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                            Wing: {req.preferredWing}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-xs text-[var(--ink-muted)] flex flex-wrap gap-x-3 gap-y-1">
-                        <span>{req.applicantEmail}</span>
-                        {req.department && <span>· {req.department}</span>}
-                        {req.year && <span>· {req.year}</span>}
-                        {req.phone && <span>· WhatsApp: {req.phone}</span>}
-                      </div>
-
-                      {req.motivation && (
-                        <p className="text-sm text-[var(--ink)] leading-relaxed pt-1">
-                          &ldquo;{req.motivation}&rdquo;
-                        </p>
-                      )}
-
-                      {req.portfolioUrl && (
-                        <a
-                          href={req.portfolioUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-block text-xs font-semibold text-[var(--accent-highlight)] hover:underline pt-0.5"
-                        >
-                          View portfolio / sample work →
-                        </a>
                       )}
                     </div>
 
+                    <div className="text-xs text-[var(--ink-muted)] flex flex-wrap gap-x-3 gap-y-1">
+                      <span>{req.applicantEmail || req.userId?.email}</span>
+                      {req.department && <span>· {req.department}</span>}
+                      {req.year && <span>· {req.year}</span>}
+                      {req.phone && <span>· WhatsApp: {req.phone}</span>}
+                    </div>
+
+                    {req.motivation && (
+                      <p className="text-sm text-[var(--ink)] leading-relaxed pt-1">
+                        &ldquo;{req.motivation}&rdquo;
+                      </p>
+                    )}
+
+                    {req.portfolioUrl && (
+                      <a
+                        href={req.portfolioUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-block text-xs font-semibold text-[var(--accent-highlight)] hover:underline pt-0.5"
+                      >
+                        View portfolio / sample work →
+                      </a>
+                    )}
+                  </div>
+
+                  {req.status === "pending" ? (
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => reviewMembershipRequest(req._id, "active")}
+                        onClick={() => handleReviewMembership(req._id, "active")}
                         className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
                         <Check className="w-4 h-4" /> Approve
                       </button>
                       <button
                         type="button"
-                        onClick={() => reviewMembershipRequest(req._id, "rejected")}
+                        onClick={() => handleReviewMembership(req._id, "rejected")}
                         className="editorial-btn bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30 px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                       >
                         <X className="w-4 h-4" /> Decline
                       </button>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ) : (
+                    <span
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize shrink-0 ${
+                        req.status === "active"
+                          ? "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30"
+                          : "bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30"
+                      }`}
+                    >
+                      {req.status === "active" ? "Approved" : "Declined"}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: CLUB CREATION PROPOSALS & STATUS */}
+      {tab === "proposals" && (
+        <div className="editorial-card p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+            <div>
+              <h2 className="font-display text-xl font-bold text-[var(--ink-heading)]">
+                Submitted Club Proposals ({myProposals.length})
+              </h2>
+              <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                Track clubs you proposed — including pending Super Admin review, approvals, and rejection reasons.
+              </p>
+            </div>
+            <Link
+              to="/clubs"
+              className="editorial-btn bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" /> Propose New Club
+            </Link>
           </div>
 
-          {allPendingRequests.length > pendingRequests.length && (
-            <div className="editorial-card p-6">
-              <h3 className="font-display text-lg font-bold text-[var(--ink-heading)] mb-3">
-                Other Campus Club Requests ({allPendingRequests.length - pendingRequests.length})
-              </h3>
-              <div className="space-y-3">
-                {allPendingRequests
-                  .filter((r) => r.clubId !== managedClub?._id)
-                  .map((req) => (
-                    <div
-                      key={req._id}
-                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[var(--accent-highlight)]">
-                          {req.clubName} · {req.requestedRole || "member"}
-                        </div>
-                        <div className="font-display font-bold text-sm text-[var(--ink)]">
-                          {req.applicantName} (Reg. {req.registrationNumber || "N/A"})
-                        </div>
-                        <div className="text-xs text-[var(--ink-muted)] truncate">
-                          {req.applicantEmail} · {req.department} {req.year}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => reviewMembershipRequest(req._id, "active")}
-                          className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => reviewMembershipRequest(req._id, "rejected")}
-                          className="editorial-btn bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30 px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                        >
-                          Decline
-                        </button>
-                      </div>
+          {myProposals.length === 0 ? (
+            <EmptyState
+              title="No club proposals submitted yet"
+              description="Submit a new club proposal from the Campus Club Directory and track its approval status here."
+              actionLabel="Go to Club Directory"
+              onAction={() => window.location.assign("/clubs")}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {myProposals.map((club) => {
+                const badge =
+                  club.status === "approved"
+                    ? {
+                        label: "Approved & Live",
+                        cls: "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30",
+                        Icon: CheckCircle2,
+                      }
+                    : club.status === "rejected"
+                    ? {
+                        label: "Declined",
+                        cls: "bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30",
+                        Icon: AlertCircle,
+                      }
+                    : {
+                        label: "Pending Super Admin",
+                        cls: "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30",
+                        Icon: Clock,
+                      };
+                const BadgeIcon = badge.Icon;
+                return (
+                  <div
+                    key={club._id}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 overflow-hidden flex flex-col justify-between"
+                  >
+                    <div className="relative h-28 border-b border-[var(--border)] bg-[var(--surface-alt)]">
+                      <img
+                        src={getClubCoverUrl(club.coverImage)}
+                        alt={club.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <span
+                        className={`absolute top-2.5 right-2.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold inline-flex items-center gap-1 backdrop-blur-xs ${badge.cls}`}
+                      >
+                        <BadgeIcon className="w-3 h-3" /> {badge.label}
+                      </span>
                     </div>
+                    <div className="p-4 space-y-2 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center gap-3 mb-2">
+                          <ClubLogo
+                            club={club}
+                            className="w-10 h-10 rounded-xl shrink-0 border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-base text-[var(--ink-heading)] truncate">
+                              {club.name}
+                            </div>
+                            <div className="text-xs text-[var(--ink-muted)]">
+                              {club.category} · Submitted {formatEventDate(club.createdAt)}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="text-xs text-[var(--ink-muted)] line-clamp-2">
+                          {club.tagline || club.description}
+                        </p>
+                        {club.status === "rejected" && club.rejectionReason && (
+                          <div className="mt-2 rounded-xl border border-[var(--rose)]/30 bg-[var(--rose-soft)] text-[var(--rose-ink)] px-3 py-2 text-xs">
+                            Rejection reason: {club.rejectionReason}
+                          </div>
+                        )}
+                      </div>
+                      {club.status === "approved" && club.slug && (
+                        <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between">
+                          <Link
+                            to={`/clubs/${club.slug}`}
+                            className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline"
+                          >
+                            View Public Club Page →
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: ACTIVE MEMBERS ROSTER */}
+      {tab === "members" && (
+        <div className="editorial-card p-6">
+          <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] mb-4">
+            Active Club Members ({activeMembers.length})
+          </h2>
+          {activeMembers.length === 0 ? (
+            <div className="text-sm text-[var(--ink-muted)] py-6 text-center">
+              No active members approved yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-xs font-semibold text-[var(--ink-muted)]">
+                    <th className="py-2 pr-4">Name</th>
+                    <th className="py-2 pr-4">Reg. No</th>
+                    <th className="py-2 pr-4">Email</th>
+                    <th className="py-2 pr-4">Department</th>
+                    <th className="py-2">Club Role</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeMembers.map((m) => (
+                    <tr key={m._id} className="border-b border-[var(--border)]">
+                      <td className="py-2.5 pr-4 font-semibold text-[var(--ink)]">
+                        {m.userId?.name || m.applicantName}
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs text-[var(--ink)]">
+                        {m.userId?.registrationNumber || m.registrationNumber || "N/A"}
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">
+                        {m.userId?.email || m.applicantEmail}
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">
+                        {m.department || m.userId?.department || "—"}
+                      </td>
+                      <td className="py-2.5">
+                        <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
+                          {m.role || "member"}
+                        </span>
+                      </td>
+                    </tr>
                   ))}
-              </div>
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -426,31 +879,27 @@ export default function ClubAdminPage() {
               </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
-                  Club Name
-                </label>
-                <input
-                  type="text"
-                  value={profile.name}
-                  onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
-                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
-                  Logo Badge
-                </label>
-                <input
-                  type="text"
-                  maxLength={4}
-                  value={profile.logo}
-                  onChange={(e) => setProfile((p) => ({ ...p, logo: e.target.value }))}
-                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm font-bold text-[var(--ink)]"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
+                Club Name
+              </label>
+              <input
+                type="text"
+                value={profile.name}
+                onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+              />
             </div>
+
+            <ImageUploadField
+              label="Club Logo (Image or Short Badge)"
+              value={profile.logo}
+              onChange={(logo) => setProfile((p) => ({ ...p, logo }))}
+              placeholder="Upload logo photo, paste URL, or enter initials (e.g. CC)"
+              previewAspect="square"
+              helperText="Upload a square logo or type short initials."
+              onError={(msg) => addToast(msg, "default")}
+            />
 
             <div>
               <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
@@ -464,19 +913,44 @@ export default function ClubAdminPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
-                Cover Banner Image URL
-              </label>
-              <input
-                type="url"
-                value={profile.coverImage}
-                onChange={(e) =>
-                  setProfile((p) => ({ ...p, coverImage: e.target.value }))
-                }
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
+                  Meeting Spot
+                </label>
+                <input
+                  type="text"
+                  value={profile.meetingSpot}
+                  onChange={(e) =>
+                    setProfile((p) => ({ ...p, meetingSpot: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
+                  Meeting Time
+                </label>
+                <input
+                  type="text"
+                  value={profile.meetingTime}
+                  onChange={(e) =>
+                    setProfile((p) => ({ ...p, meetingTime: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+                />
+              </div>
             </div>
+
+            <ImageUploadField
+              label="Cover Banner Picture"
+              value={profile.coverImage}
+              onChange={(coverImage) => setProfile((p) => ({ ...p, coverImage }))}
+              placeholder="https://... or upload from device"
+              previewAspect="banner"
+              helperText="Shown on club cards and the club hero header."
+              onError={(msg) => addToast(msg, "default")}
+            />
 
             <div>
               <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
@@ -492,7 +966,7 @@ export default function ClubAdminPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
                   WhatsApp Group Link
@@ -519,6 +993,19 @@ export default function ClubAdminPage() {
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
+                  Website
+                </label>
+                <input
+                  type="url"
+                  value={profile.website}
+                  onChange={(e) =>
+                    setProfile((p) => ({ ...p, website: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+                />
+              </div>
             </div>
 
             <button
@@ -536,7 +1023,7 @@ export default function ClubAdminPage() {
             <div className="editorial-card overflow-hidden">
               <div className="relative h-44 border-b border-[var(--border)] bg-[var(--surface-alt)]">
                 <img
-                  src={profile.coverImage}
+                  src={getClubCoverUrl(profile.coverImage)}
                   alt="Club banner preview"
                   className="w-full h-full object-cover"
                 />
@@ -548,9 +1035,11 @@ export default function ClubAdminPage() {
               </div>
               <div className="p-5">
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-12 h-12 rounded-xl bg-[var(--surface-soft)] text-[var(--ink-heading)] border border-[var(--border)] font-display font-extrabold text-lg flex items-center justify-center">
-                    {profile.logo || "CL"}
-                  </div>
+                  <ClubLogo
+                    logo={profile.logo}
+                    name={profile.name}
+                    className="w-12 h-12 rounded-xl bg-[var(--surface-soft)] text-[var(--ink-heading)] border border-[var(--border)] font-display font-extrabold text-lg flex items-center justify-center shrink-0"
+                  />
                   <div>
                     <h3 className="font-display text-xl font-bold leading-tight text-[var(--ink-heading)]">
                       {profile.name}
@@ -562,12 +1051,16 @@ export default function ClubAdminPage() {
                   {profile.description}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1">
-                    <MessageCircle className="w-3 h-3" /> WhatsApp Ready
-                  </span>
-                  <span className="rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1 text-[var(--ink)]">
-                    <Instagram className="w-3 h-3 text-[var(--rose)]" /> Instagram Linked
-                  </span>
+                  {profile.whatsappLink && (
+                    <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1">
+                      <MessageCircle className="w-3 h-3" /> WhatsApp Ready
+                    </span>
+                  )}
+                  {profile.instagram && (
+                    <span className="rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1 text-[var(--ink)]">
+                      <Instagram className="w-3 h-3 text-[var(--rose)]" /> Instagram Linked
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -591,9 +1084,7 @@ export default function ClubAdminPage() {
                 type="text"
                 required
                 value={eventForm.title}
-                onChange={(e) =>
-                  setEventForm((f) => ({ ...f, title: e.target.value }))
-                }
+                onChange={(e) => setEventForm((f) => ({ ...f, title: e.target.value }))}
                 placeholder="e.g. Typography Zine Jam"
                 className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
@@ -606,37 +1097,70 @@ export default function ClubAdminPage() {
                 </label>
                 <select
                   value={eventForm.category}
-                  onChange={(e) =>
-                    setEventForm((f) => ({ ...f, category: e.target.value }))
-                  }
+                  onChange={(e) => setEventForm((f) => ({ ...f, category: e.target.value }))}
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 >
-                  {["Workshop", "Hackathon", "Competition", "Seminar", "Fest", "Audition"].map(
-                    (c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    )
-                  )}
+                  {[
+                    "Workshop",
+                    "Hackathon",
+                    "Competition",
+                    "Seminar",
+                    "Fest",
+                    "Networking",
+                    "Audition",
+                    "Sports",
+                    "Other",
+                  ].map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
-                  SGT Venue
+                  Venue
                 </label>
-                <select
+                <input
+                  type="text"
+                  required
+                  list="sgt-venues"
                   value={eventForm.venue}
-                  onChange={(e) =>
-                    setEventForm((f) => ({ ...f, venue: e.target.value }))
-                  }
+                  onChange={(e) => setEventForm((f) => ({ ...f, venue: e.target.value }))}
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
-                >
+                />
+                <datalist id="sgt-venues">
                   {SGT_VENUES.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
+                    <option key={v} value={v} />
                   ))}
-                </select>
+                </datalist>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
+                  Start Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={eventForm.startDate}
+                  onChange={(e) => setEventForm((f) => ({ ...f, startDate: e.target.value }))}
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--ink)]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
+                  End Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={eventForm.endDate}
+                  onChange={(e) => setEventForm((f) => ({ ...f, endDate: e.target.value }))}
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--ink)]"
+                />
               </div>
             </div>
 
@@ -647,11 +1171,9 @@ export default function ClubAdminPage() {
                 </label>
                 <input
                   type="number"
-                  min={5}
+                  min={1}
                   value={eventForm.capacity}
-                  onChange={(e) =>
-                    setEventForm((f) => ({ ...f, capacity: e.target.value }))
-                  }
+                  onChange={(e) => setEventForm((f) => ({ ...f, capacity: e.target.value }))}
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
@@ -663,21 +1185,19 @@ export default function ClubAdminPage() {
                   type="number"
                   min={0}
                   value={eventForm.price}
-                  onChange={(e) =>
-                    setEventForm((f) => ({ ...f, price: e.target.value }))
-                  }
+                  onChange={(e) => setEventForm((f) => ({ ...f, price: e.target.value }))}
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
-                  Date
+                  Reg. Deadline
                 </label>
                 <input
                   type="datetime-local"
-                  value={eventForm.startDate}
+                  value={eventForm.registrationDeadline}
                   onChange={(e) =>
-                    setEventForm((f) => ({ ...f, startDate: e.target.value }))
+                    setEventForm((f) => ({ ...f, registrationDeadline: e.target.value }))
                   }
                   className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--ink)]"
                 />
@@ -686,25 +1206,25 @@ export default function ClubAdminPage() {
 
             <div>
               <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
-                Poster Upload Preview
+                Eligibility
               </label>
-              <div className="flex items-center gap-3">
-                <img
-                  src={eventForm.poster}
-                  alt="Event poster preview"
-                  className="w-16 h-20 rounded-xl object-cover border border-[var(--border)] shrink-0"
-                />
-                <label className="editorial-btn bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer text-[var(--ink)]">
-                  <Upload className="w-3.5 h-3.5" /> Upload Poster
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePosterUpload}
-                    className="hidden"
-                  />
-                </label>
-              </div>
+              <input
+                type="text"
+                value={eventForm.eligibility}
+                onChange={(e) => setEventForm((f) => ({ ...f, eligibility: e.target.value }))}
+                placeholder="e.g. Open to all university students"
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+              />
             </div>
+
+            <ImageUploadField
+              label="Event Poster Image"
+              value={eventForm.poster}
+              onChange={(poster) => setEventForm((f) => ({ ...f, poster }))}
+              placeholder="https://... or upload from device"
+              previewAspect="banner"
+              onError={(msg) => addToast(msg, "default")}
+            />
 
             <div>
               <label className="block text-xs font-semibold mb-1 text-[var(--ink)]">
@@ -714,9 +1234,7 @@ export default function ClubAdminPage() {
                 rows={3}
                 required
                 value={eventForm.description}
-                onChange={(e) =>
-                  setEventForm((f) => ({ ...f, description: e.target.value }))
-                }
+                onChange={(e) => setEventForm((f) => ({ ...f, description: e.target.value }))}
                 placeholder="Tell students what to bring and what they'll build..."
                 className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               />
@@ -733,7 +1251,7 @@ export default function ClubAdminPage() {
               {editingEventId && (
                 <button
                   type="button"
-                  onClick={() => setEditingEventId(null)}
+                  onClick={resetEventForm}
                   className="editorial-btn bg-[var(--surface)] px-3 py-2 text-xs cursor-pointer text-[var(--ink)]"
                 >
                   Cancel
@@ -746,65 +1264,74 @@ export default function ClubAdminPage() {
             <h2 className="font-display text-xl font-bold text-[var(--ink-heading)] mb-2">
               Your Club Events ({clubEvents.length})
             </h2>
-            {clubEvents.map((evt) => (
-              <div
-                key={evt._id}
-                className="editorial-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3.5">
-                  <img
-                    src={evt.poster}
-                    alt={evt.title}
-                    className="w-14 h-16 rounded-xl object-cover border border-[var(--border)] shrink-0"
-                  />
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--accent-highlight)]">
-                      {evt.category} · {formatEventDate(evt.startDate)}
-                    </div>
-                    <div className="font-display font-bold text-base text-[var(--ink-heading)]">
-                      {evt.title}
-                    </div>
-                    <div className="text-xs text-[var(--ink-muted)]">
-                      {evt.venue} · {evt.registrationsCount}/{evt.capacity} registered
+            {clubEvents.length === 0 ? (
+              <div className="editorial-card p-6 text-sm text-[var(--ink-muted)]">
+                No events created for {managedClub.name} yet.
+              </div>
+            ) : (
+              clubEvents.map((evt) => (
+                <div
+                  key={evt._id}
+                  className="editorial-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-center gap-3.5">
+                    {evt.poster && (
+                      <img
+                        src={resolveMediaUrl(evt.poster)}
+                        alt={evt.title}
+                        className="w-14 h-16 rounded-xl object-cover border border-[var(--border)] shrink-0"
+                      />
+                    )}
+                    <div>
+                      <div className="text-xs font-semibold text-[var(--accent-highlight)]">
+                        {evt.category} · {formatEventDate(evt.startDate)}
+                      </div>
+                      <div className="font-display font-bold text-base text-[var(--ink-heading)]">
+                        {evt.title}
+                      </div>
+                      <div className="text-xs text-[var(--ink-muted)]">
+                        {evt.venue} · {evt.registrationsCount || 0}/{evt.capacity || "∞"} registered
+                      </div>
                     </div>
                   </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingEventId(evt._id);
+                        setEventForm({
+                          title: evt.title || "",
+                          category: evt.category || "Workshop",
+                          venue: evt.venue || SGT_VENUES[0],
+                          startDate: toLocalDatetimeInputValue(evt.startDate),
+                          endDate: toLocalDatetimeInputValue(evt.endDate || evt.startDate),
+                          registrationDeadline: toLocalDatetimeInputValue(
+                            evt.registrationDeadline || evt.startDate
+                          ),
+                          capacity: evt.capacity || 60,
+                          price: evt.price || 0,
+                          eligibility: evt.eligibility || "Open to all university students",
+                          poster: evt.poster || DEFAULT_POSTER,
+                          description: evt.description || "",
+                        });
+                      }}
+                      aria-label="Edit event"
+                      className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] p-2 cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteEvent(evt._id)}
+                      aria-label="Delete event"
+                      className="editorial-btn bg-[var(--surface)] text-[var(--rose)] p-2 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingEventId(evt._id);
-                      setEventForm({
-                        title: evt.title,
-                        category: evt.category,
-                        venue: evt.venue,
-                        startDate: evt.startDate.slice(0, 16),
-                        capacity: evt.capacity,
-                        price: evt.price,
-                        poster: evt.poster,
-                        description: evt.description,
-                      });
-                    }}
-                    aria-label="Edit event"
-                    className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] p-2 cursor-pointer"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      api.deleteEvent(evt._id);
-                      syncAll();
-                      addToast("Event deleted", "default");
-                    }}
-                    aria-label="Delete event"
-                    className="editorial-btn bg-[var(--surface)] text-[var(--rose)] p-2 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
@@ -838,13 +1365,11 @@ export default function ClubAdminPage() {
                 onChange={(e) => setAnnForm((a) => ({ ...a, tag: e.target.value }))}
                 className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
               >
-                {["Update", "Urgent", "Recruitment", "Audition", "Opportunity"].map(
-                  (t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  )
-                )}
+                {["Update", "Urgent", "Recruitment", "Audition", "Opportunity"].map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -863,7 +1388,7 @@ export default function ClubAdminPage() {
               type="submit"
               className="editorial-btn w-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Megaphone className="w-4 h-4" /> Post to Followers
+              <Megaphone className="w-4 h-4" /> Post Bulletin
             </button>
           </form>
 
@@ -872,19 +1397,29 @@ export default function ClubAdminPage() {
               Sent Bulletins ({clubAnnouncements.length})
             </h2>
             {clubAnnouncements.map((a) => (
-              <div key={a._id} className="editorial-card p-5">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
-                    {a.tag}
-                  </span>
-                  <span className="text-xs text-[var(--ink-muted)]">
-                    {formatEventDate(a.createdAt)}
-                  </span>
+              <div key={a._id} className="editorial-card p-5 flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
+                      {a.tag}
+                    </span>
+                    <span className="text-xs text-[var(--ink-muted)]">
+                      {formatEventDate(a.createdAt)}
+                    </span>
+                  </div>
+                  <div className="font-display font-bold text-base text-[var(--ink-heading)]">
+                    {a.title}
+                  </div>
+                  <p className="text-sm text-[var(--ink-muted)] mt-1">{a.body}</p>
                 </div>
-                <div className="font-display font-bold text-base text-[var(--ink-heading)]">
-                  {a.title}
-                </div>
-                <p className="text-sm text-[var(--ink-muted)] mt-1">{a.body}</p>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteAnnouncement(a._id)}
+                  aria-label="Delete bulletin"
+                  className="editorial-btn bg-[var(--surface)] text-[var(--rose)] p-2 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             ))}
           </div>
@@ -897,24 +1432,20 @@ export default function ClubAdminPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
             <div className="editorial-card p-5 bg-[var(--surface)]">
               <div className="text-xs font-semibold mb-1 flex items-center gap-1.5 text-[var(--ink-muted)]">
-                <Users className="w-4 h-4 text-[var(--accent-highlight)]" /> Club Followers
+                <Users className="w-4 h-4 text-[var(--accent-highlight)]" /> Active Members
               </div>
               <div className="font-display text-4xl font-extrabold text-[var(--ink-heading)]">
-                <CountUp target={managedClub?.followersCount || 0} />
+                <CountUp target={managedClub.followersCount || activeMembers.length || 0} />
               </div>
             </div>
             <div className="editorial-card p-5 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30">
-              <div className="text-xs font-semibold mb-1">
-                Total Registrations
-              </div>
+              <div className="text-xs font-semibold mb-1">Total Registrations</div>
               <div className="font-display text-4xl font-extrabold">
                 <CountUp target={totalRegs} />
               </div>
             </div>
             <div className="editorial-card p-5 bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
-              <div className="text-xs font-semibold mb-1">
-                Active Events
-              </div>
+              <div className="text-xs font-semibold mb-1">Published Events</div>
               <div className="font-display text-4xl font-extrabold">
                 <CountUp target={clubEvents.length} />
               </div>
@@ -927,16 +1458,15 @@ export default function ClubAdminPage() {
             </h2>
             <div className="space-y-4">
               {clubEvents.map((evt) => {
-                const pct = Math.min(
-                  100,
-                  Math.round((evt.registrationsCount / Math.max(1, evt.capacity)) * 100)
-                );
+                const count = evt.registrationsCount || 0;
+                const cap = Math.max(1, evt.capacity || count || 1);
+                const pct = Math.min(100, Math.round((count / cap) * 100));
                 return (
                   <div key={evt._id}>
                     <div className="flex justify-between text-xs font-semibold mb-1 text-[var(--ink)]">
                       <span>{evt.title}</span>
                       <span>
-                        {evt.registrationsCount} / {evt.capacity} ({pct}%)
+                        {count} / {evt.capacity || "∞"} ({pct}%)
                       </span>
                     </div>
                     <div className="h-3.5 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] overflow-hidden">
@@ -974,45 +1504,74 @@ export default function ClubAdminPage() {
 
               <button
                 type="button"
+                disabled={registrants.length === 0}
                 onClick={exportCsv}
-                className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Download className="w-4 h-4" /> Export CSV
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-xs font-semibold text-[var(--ink-muted)]">
-                    <th className="py-2 pr-4">Student</th>
-                    <th className="py-2 pr-4">Roll No</th>
-                    <th className="py-2 pr-4">Department</th>
-                    <th className="py-2 pr-4">Email</th>
-                    <th className="py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {registrants.map((r) => (
-                    <tr key={r._id} className="border-b border-[var(--border)]">
-                      <td className="py-2.5 pr-4 font-semibold text-[var(--ink)]">{r.user.name}</td>
-                      <td className="py-2.5 pr-4 text-xs text-[var(--ink)]">
-                        {r.user.rollNo}
-                      </td>
-                      <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">
-                        {r.user.department}
-                      </td>
-                      <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">{r.user.email}</td>
-                      <td className="py-2.5">
-                        <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
-                          {r.status}
-                        </span>
-                      </td>
+            {loadingRegistrants ? (
+              <div className="py-6 text-center text-sm text-[var(--ink-muted)]">
+                Loading registrants...
+              </div>
+            ) : registrants.length === 0 ? (
+              <div className="py-6 text-center text-sm text-[var(--ink-muted)]">
+                No registrations for this event yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-xs font-semibold text-[var(--ink-muted)]">
+                      <th className="py-2 pr-4">Student</th>
+                      <th className="py-2 pr-4">Reg No</th>
+                      <th className="py-2 pr-4">Department</th>
+                      <th className="py-2 pr-4">Email</th>
+                      <th className="py-2 pr-4">Status</th>
+                      <th className="py-2">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {registrants.map((r) => (
+                      <tr key={r._id} className="border-b border-[var(--border)]">
+                        <td className="py-2.5 pr-4 font-semibold text-[var(--ink)]">
+                          {r.userId?.name || "Student"}
+                        </td>
+                        <td className="py-2.5 pr-4 text-xs text-[var(--ink)]">
+                          {r.userId?.registrationNumber || "N/A"}
+                        </td>
+                        <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">
+                          {r.userId?.department || "—"}
+                        </td>
+                        <td className="py-2.5 pr-4 text-xs text-[var(--ink-muted)]">
+                          {r.userId?.email || ""}
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="py-2.5">
+                          {r.status === "registered" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCheckIn(r._id)}
+                              className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] px-2.5 py-1 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[var(--emerald)]" /> Check in
+                            </button>
+                          ) : (
+                            <span className="text-xs text-[var(--ink-muted)]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

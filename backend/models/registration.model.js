@@ -14,12 +14,7 @@ const registrationSchema = new mongoose.Schema(
         },
         status: {
             type: String,
-            enum: [
-                "registered",
-                "cancelled",
-                "attended",
-                "waitlisted"
-            ],
+            enum: ["registered", "cancelled", "attended", "waitlisted"],
             default: "registered"
         },
         registeredAt: {
@@ -34,12 +29,9 @@ const registrationSchema = new mongoose.Schema(
 );
 
 // Prevent duplicate registrations for the same event
-registrationSchema.index(
-    { userId: 1, eventId: 1 },
-    { unique: true }
-);
-
-registrationSchema.index({ eventId: 1, status: 1 });
+registrationSchema.index({ userId: 1, eventId: 1 }, { unique: true });
+registrationSchema.index({ eventId: 1, status: 1, registeredAt: -1 });
+registrationSchema.index({ userId: 1, registeredAt: -1 });
 
 const Registration = mongoose.model("Registration", registrationSchema);
 

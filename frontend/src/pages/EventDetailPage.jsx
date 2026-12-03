@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Calendar,
@@ -10,27 +10,33 @@ import {
   Download,
   Users,
   AlertCircle,
+  Flag,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
 import {
+  extractId,
   formatEventDay,
   formatEventTime,
   getDeadlineUrgency,
   downloadEventIcs,
 } from "../lib/dateUtils";
 import { getEventTypePillStyle } from "../lib/tagStyles";
+import { resolveMediaUrl } from "../lib/media";
 
 export default function EventDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const {
     events,
     clubs,
     registrations,
     bookmarks,
+    isAuthenticated,
     toggleRegister,
     toggleBookmark,
+    submitReport,
     addToast,
   } = useApp();
 
@@ -43,20 +49,26 @@ export default function EventDetailPage() {
           title="Event not found"
           description="This campus event may have moved or been archived."
           actionLabel="Browse Events"
-          onAction={() => window.history.back()}
+          onAction={() => navigate("/events")}
         />
       </div>
     );
   }
 
-  const club = clubs.find((c) => c._id === event.clubId);
-  const registered = registrations.some((r) => r.eventId === event._id);
-  const bookmarked = bookmarks.some((b) => b.eventId === event._id);
-  const urgency = getDeadlineUrgency(event.registrationDeadline || event.startDate);
-  const fillPct = Math.min(
-    100,
-    Math.round((event.registrationsCount / Math.max(1, event.capacity)) * 100)
+  const club =
+    (typeof event.clubId === "object" && event.clubId) ||
+    clubs.find((c) => c._id === extractId(event.clubId));
+  const registered = registrations.some(
+    (r) => extractId(r.eventId) === event._id && r.status !== "cancelled"
   );
+  const bookmarked = bookmarks.some(
+    (b) => extractId(b.targetId || b.eventId) === event._id
+  );
+  const regCount = event.registrationsCount || 0;
+  const capacity = event.capacity || 0;
+  const isFull = capacity > 0 && regCount >= capacity;
+  const urgency = getDeadlineUrgency(event.registrationDeadline || event.startDate);
+  const fillPct = capacity > 0 ? Math.min(100, Math.round((regCount / capacity) * 100)) : 0;
   const tagStyle = getEventTypePillStyle(event.category);
 
   return (
@@ -72,19 +84,19 @@ export default function EventDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 editorial-card overflow-hidden">
             <img
-              src={event.poster}
+              src={resolveMediaUrl(event.poster)}
               alt={event.title}
               className="w-full aspect-[4/5] object-cover border-b border-[var(--border)]"
             />
             <div className="p-4 bg-[var(--surface)] flex items-center justify-between">
               <span
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  event.price === 0
+                  (event.price || 0) === 0
                     ? "bg-[var(--emerald-soft)] text-[var(--emerald-ink)]"
                     : "bg-[var(--amber-soft)] text-[var(--amber-ink)]"
                 }`}
               >
-                {event.price === 0 ? "Free for SGTians" : `Entry fee: ₹${event.price}`}
+                {(event.price || 0) === 0 ? "Free Entry" : `Entry fee: ₹${event.price}`}
               </span>
               <span style={tagStyle} className="stamp-badge border">
                 {event.category}
@@ -142,7 +154,7 @@ export default function EventDetailPage() {
                     {event.venue}
                   </div>
                   <div className="text-xs text-[var(--ink-muted)] mt-1">
-                    SGT University, Gurugram
+                    {event.eligibility || "Open to all university students"}
                   </div>
                 </div>
               </div>
@@ -150,10 +162,12 @@ export default function EventDetailPage() {
               <div className="mb-6">
                 <div className="flex items-center justify-between text-xs font-semibold mb-1.5 text-[var(--ink)]">
                   <span className="flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-[var(--accent-highlight)]" /> {event.registrationsCount} registered
+                    <Users className="w-4 h-4 text-[var(--accent-highlight)]" /> {regCount} registered
                   </span>
                   <span>
-                    {Math.max(0, event.capacity - event.registrationsCount)} / {event.capacity} spots left
+                    {capacity > 0
+                      ? `${Math.max(0, capacity - regCount)} / ${capacity} spots left`
+                      : "Unlimited spots"}
                   </span>
                 </div>
                 <div className="h-3 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] overflow-hidden">
@@ -172,8 +186,9 @@ export default function EventDetailPage() {
                 ) : (
                   <button
                     type="button"
+                    disabled={!registered && (isFull || urgency.closed)}
                     onClick={() => toggleRegister(event._id)}
-                    className={`editorial-btn flex-1 min-w-[180px] py-3.5 px-5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`editorial-btn flex-1 min-w-[180px] py-3.5 px-5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
                       registered
                         ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
                         : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)]"
@@ -183,6 +198,10 @@ export default function EventDetailPage() {
                       <>
                         <Check className="w-4 h-4" /> Registered (Cancel)
                       </>
+                    ) : urgency.closed ? (
+                      "Registration Closed"
+                    ) : isFull ? (
+                      "Event Full"
                     ) : (
                       <>
                         <Ticket className="w-4 h-4" /> Register Now
@@ -214,6 +233,27 @@ export default function EventDetailPage() {
                 >
                   <Download className="w-4 h-4 text-[var(--accent-highlight)]" /> Add to Calendar
                 </button>
+
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const reason = window.prompt(
+                        "Report outdated or inappropriate event info:"
+                      );
+                      if (reason && reason.trim()) {
+                        submitReport({
+                          targetType: "event",
+                          targetId: event._id,
+                          reason: reason.trim(),
+                        });
+                      }
+                    }}
+                    className="editorial-btn bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--rose)] px-3.5 py-3.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Flag className="w-4 h-4" /> Report
+                  </button>
+                )}
               </div>
             </div>
           </div>

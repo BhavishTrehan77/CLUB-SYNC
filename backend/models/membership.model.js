@@ -82,10 +82,15 @@ const membershipSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-// Prevent duplicate memberships
+// Prevent duplicate pending or active memberships while allowing rejected applicants to re-apply
 membershipSchema.index(
     { userId: 1, clubId: 1 },
-    { unique: true }
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: { $in: ["pending", "active"] }
+        }
+    }
 );
 membershipSchema.index(
     { clubId: 1 },
@@ -97,7 +102,8 @@ membershipSchema.index(
         }
     }
 );
-membershipSchema.index({ clubId: 1, status: 1 });
+membershipSchema.index({ clubId: 1, status: 1, createdAt: -1 });
+membershipSchema.index({ userId: 1, createdAt: -1 });
 
 const Membership = mongoose.model("Membership", membershipSchema);
 

@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Bookmark,
   Calendar,
@@ -16,9 +16,11 @@ import { useApp } from "../context/AppContext";
 import { api } from "../lib/api";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
-import { formatEventDate, formatEventTime, downloadEventIcs } from "../lib/dateUtils";
+import { extractId, formatEventDate, formatEventTime, downloadEventIcs } from "../lib/dateUtils";
+import { getClubCoverUrl, resolveMediaUrl } from "../lib/media";
 
 export default function MySpacePage() {
+  const navigate = useNavigate();
   const {
     user,
     approvedClubs,
@@ -33,9 +35,9 @@ export default function MySpacePage() {
     leaveOrWithdrawClub,
     toggleBookmark,
     toggleSaveClub,
+    updateUserInterests,
     markNotificationRead,
     markAllNotificationsRead,
-    syncAll,
     addToast,
   } = useApp();
 
@@ -43,7 +45,9 @@ export default function MySpacePage() {
   const interestOptions = api.getInterestOptions();
 
   const joinedClubs = useMemo(() => {
-    const ids = memberships.filter((m) => m.status === "active").map((m) => m.clubId);
+    const ids = memberships
+      .filter((m) => m.status === "active")
+      .map((m) => extractId(m.clubId));
     return approvedClubs.filter((c) => ids.includes(c._id));
   }, [approvedClubs, memberships]);
 
@@ -52,7 +56,7 @@ export default function MySpacePage() {
       .filter((m) => m.status === "pending")
       .map((m) => ({
         membership: m,
-        club: approvedClubs.find((c) => c._id === m.clubId),
+        club: approvedClubs.find((c) => c._id === extractId(m.clubId)),
       }))
       .filter((item) => item.club);
   }, [approvedClubs, memberships]);
@@ -60,24 +64,24 @@ export default function MySpacePage() {
   const registeredEvents = useMemo(() => {
     const ids = registrations
       .filter((r) => r.status !== "cancelled")
-      .map((r) => r.eventId);
+      .map((r) => extractId(r.eventId));
     return publishedEvents.filter((e) => ids.includes(e._id));
   }, [publishedEvents, registrations]);
 
   const savedEventsList = useMemo(() => {
-    const ids = bookmarks.map((b) => b.eventId);
+    const ids = bookmarks.map((b) => extractId(b.targetId || b.eventId));
     return publishedEvents.filter((e) => ids.includes(e._id));
   }, [publishedEvents, bookmarks]);
 
   const savedClubsList = useMemo(() => {
-    const ids = savedClubs.map((s) => s.clubId);
+    const ids = savedClubs.map((s) => extractId(s.targetId || s.clubId));
     return approvedClubs.filter((c) => ids.includes(c._id));
   }, [approvedClubs, savedClubs]);
 
   const personalActivity = useMemo(() => {
     const items = [
       ...registrations.map((r) => {
-        const evt = publishedEvents.find((e) => e._id === r.eventId);
+        const evt = publishedEvents.find((e) => e._id === extractId(r.eventId));
         return {
           id: r._id,
           label: `Registered for ${evt?.title || "campus event"}`,
@@ -87,11 +91,11 @@ export default function MySpacePage() {
         };
       }),
       ...memberships.map((m) => {
-        const club = approvedClubs.find((c) => c._id === m.clubId);
+        const club = approvedClubs.find((c) => c._id === extractId(m.clubId));
         return {
           id: m._id,
-          label: `Joined ${club?.name || "SGT Club"}`,
-          date: m.joinedAt,
+          label: `${m.status === "pending" ? "Applied to" : "Joined"} ${club?.name || "Campus Club"}`,
+          date: m.joinedAt || m.createdAt,
           link: club ? `/clubs/${club.slug}` : "/clubs",
           type: "Membership",
         };
@@ -105,8 +109,7 @@ export default function MySpacePage() {
     const next = current.includes(interestId)
       ? current.filter((i) => i !== interestId)
       : [...current, interestId];
-    api.updateUserInterests(next);
-    syncAll();
+    updateUserInterests(next);
     addToast("Campus interests updated", "default");
   };
 
@@ -241,12 +244,12 @@ export default function MySpacePage() {
                 title="No registered events yet"
                 description="Browse upcoming workshops, hackathons, and campus nights to reserve your pass."
                 actionLabel="Explore Events"
-                onAction={() => (window.location.href = "/events")}
+                onAction={() => navigate("/events")}
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {registeredEvents.map((evt) => {
-                  const club = approvedClubs.find((c) => c._id === evt.clubId);
+                  const club = approvedClubs.find((c) => c._id === extractId(evt.clubId));
                   return (
                     <div
                       key={evt._id}
@@ -254,7 +257,7 @@ export default function MySpacePage() {
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <img
-                          src={evt.poster}
+                          src={resolveMediaUrl(evt.poster)}
                           alt={evt.title}
                           className="w-16 h-20 rounded-xl object-cover border border-[var(--border)] shrink-0"
                         />
@@ -318,7 +321,7 @@ export default function MySpacePage() {
                     >
                       <div className="flex items-start gap-3">
                         <img
-                          src={club.coverImage}
+                          src={getClubCoverUrl(club.coverImage)}
                           alt={club.name}
                           className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
                         />
@@ -368,7 +371,7 @@ export default function MySpacePage() {
                   title="No approved club memberships yet"
                   description="Explore SGT societies and submit a membership form to get approved by a Club Admin."
                   actionLabel="Browse Clubs"
-                  onAction={() => (window.location.href = "/clubs")}
+                  onAction={() => navigate("/clubs")}
                 />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -379,7 +382,7 @@ export default function MySpacePage() {
                     >
                       <div className="flex items-start gap-3">
                         <img
-                          src={club.coverImage}
+                          src={getClubCoverUrl(club.coverImage)}
                           alt={club.name}
                           className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
                         />

@@ -18,10 +18,12 @@ import { useApp } from "../context/AppContext";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
 import {
+  extractId,
   formatEventDate,
   formatEventTime,
   getDeadlineUrgency,
 } from "../lib/dateUtils";
+import { getClubCoverUrl, resolveMediaUrl } from "../lib/media";
 
 const CLUB_FILTER_CATEGORIES = [
   "All",
@@ -49,6 +51,8 @@ export default function StudentHomePage() {
   const {
     theme,
     user,
+    isAuthenticated,
+    myClubs,
     approvedClubs,
     publishedEvents,
     registrations,
@@ -73,10 +77,10 @@ export default function StudentHomePage() {
     const matchedClubs = approvedClubs
       .filter(
         (c) =>
-          c.name.toLowerCase().includes(q) ||
+          (c.name || "").toLowerCase().includes(q) ||
           (c.specialty || "").toLowerCase().includes(q) ||
-          c.category.toLowerCase().includes(q) ||
-          c.tagline.toLowerCase().includes(q) ||
+          (c.category || "").toLowerCase().includes(q) ||
+          (c.tagline || "").toLowerCase().includes(q) ||
           (c.tags || []).some((t) => t.toLowerCase().includes(q))
       )
       .slice(0, 3);
@@ -120,10 +124,12 @@ export default function StudentHomePage() {
   const upcomingEvents = useMemo(() => publishedEvents.slice(0, 4), [publishedEvents]);
   const activeEvent = upcomingEvents[featuredEventIdx] || upcomingEvents[0] || null;
   const activeEventClub = activeEvent
-    ? approvedClubs.find((c) => c._id === activeEvent.clubId)
+    ? approvedClubs.find((c) => c._id === extractId(activeEvent.clubId))
     : null;
   const isActiveRegistered = activeEvent
-    ? registrations.some((r) => r.eventId === activeEvent._id && r.status !== "cancelled")
+    ? registrations.some(
+        (r) => extractId(r.eventId) === activeEvent._id && r.status !== "cancelled"
+      )
     : false;
   const activeEventUrgency = activeEvent
     ? getDeadlineUrgency(activeEvent.registrationDeadline || activeEvent.startDate)
@@ -137,22 +143,97 @@ export default function StudentHomePage() {
   const userJoinedCount = memberships.filter((m) => m.status === "active").length;
   const userRegisteredCount = registrations.filter((r) => r.status !== "cancelled").length;
 
-  // Activity feed combining announcements + upcoming workshops
+  // User's own club proposals & pending/rejected membership requests shown directly on Home
+  const myClubStatusItems = useMemo(() => {
+    if (!isAuthenticated || !user?._id) return [];
+    const proposed = myClubs
+      .filter((c) => extractId(c.createdBy) === user._id)
+      .map((c) => ({
+        id: `prop-${c._id}`,
+        title: c.name,
+        kind: "Club Proposal",
+        status: c.status,
+        detail:
+          c.status === "rejected"
+            ? c.rejectionReason || "Declined by Super Admin."
+            : c.status === "approved"
+            ? "Approved & live in the Club Directory."
+            : "Awaiting Super Admin approval.",
+        link: c.status === "approved" && c.slug ? `/clubs/${c.slug}` : "/clubs",
+        date: c.approvedAt || c.createdAt,
+      }));
+    const reqs = memberships
+      .filter((m) => m.status === "pending" || m.status === "rejected")
+      .map((m) => {
+        const club =
+          (typeof m.clubId === "object" && m.clubId) ||
+          approvedClubs.find((c) => c._id === extractId(m.clubId));
+        return {
+          id: `mem-${m._id}`,
+          title: club?.name || "Club Membership",
+          kind: "Membership Request",
+          status: m.status,
+          detail:
+            m.status === "rejected"
+              ? "Your membership request was declined."
+              : `Pending review (${m.requestedRole || "member"}).`,
+          link: club?.slug ? `/clubs/${club.slug}` : "/clubs",
+          date: m.reviewedAt || m.createdAt,
+        };
+      });
+    return [...proposed, ...reqs]
+      .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+      .slice(0, 4);
+  }, [isAuthenticated, user?._id, myClubs, memberships, approvedClubs]);
+
+  // Activity feed combining newly published events, announcements, and recently approved clubs
   const activityFeed = useMemo(() => {
-    const annItems = announcements.slice(0, 4).map((ann) => {
-      const club = approvedClubs.find((c) => c._id === ann.clubId);
+    const eventItems = publishedEvents.map((evt) => {
+      const club =
+        (typeof evt.clubId === "object" && evt.clubId) ||
+        approvedClubs.find((c) => c._id === extractId(evt.clubId));
+      const when = formatEventDate(evt.startDate);
+      const meta = [evt.venue, when ? `Starts ${when}` : ""].filter(Boolean).join(" · ");
       return {
-        id: ann._id,
+        id: `evt-${evt._id}`,
+        kind: `Event · ${evt.category || "Campus"}`,
+        title: evt.title,
+        subtitle: meta ? `${meta}${evt.description ? ` — ${evt.description}` : ""}` : evt.description || "",
+        clubName: club?.name || "Campus Club",
+        link: evt.slug ? `/events/${evt.slug}` : "/events",
+        date: evt.createdAt || evt.startDate,
+      };
+    });
+
+    const annItems = announcements.map((ann) => {
+      const club =
+        (typeof ann.clubId === "object" && ann.clubId) ||
+        approvedClubs.find((c) => c._id === extractId(ann.clubId));
+      return {
+        id: `ann-${ann._id}`,
         kind: ann.tag || "Update",
         title: ann.title,
         subtitle: ann.body,
-        clubName: club?.name || "SGT Club",
-        link: club ? `/clubs/${club.slug}` : "/clubs",
+        clubName: club?.name || "Campus Club",
+        link: club?.slug ? `/clubs/${club.slug}` : "/clubs",
         date: ann.createdAt,
       };
     });
-    return annItems;
-  }, [announcements, approvedClubs]);
+
+    const clubItems = approvedClubs.map((club) => ({
+      id: `club-${club._id}`,
+      kind: "New Club",
+      title: `${club.name} is now live on campus`,
+      subtitle: club.tagline || club.description || `${club.category} society`,
+      clubName: club.name,
+      link: club.slug ? `/clubs/${club.slug}` : "/clubs",
+      date: club.approvedAt || club.createdAt,
+    }));
+
+    return [...eventItems, ...annItems, ...clubItems]
+      .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+      .slice(0, 6);
+  }, [publishedEvents, announcements, approvedClubs]);
 
   // Personalized picks from user interests
   const personalizedEvents = useMemo(() => {
@@ -511,7 +592,7 @@ export default function StudentHomePage() {
                         className="group relative w-[186px] sm:w-[196px] h-[126px] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--border-strong)] shrink-0 snap-start shadow-sm transition-all duration-300 hover:-translate-y-0.5"
                       >
                         <img
-                          src={club.coverImage}
+                          src={getClubCoverUrl(club.coverImage)}
                           alt={club.name}
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -586,7 +667,7 @@ export default function StudentHomePage() {
                       className="w-[86px] h-[110px] rounded-xl overflow-hidden border border-[var(--border)] shrink-0 block group"
                     >
                       <img
-                        src={activeEvent.poster}
+                        src={resolveMediaUrl(activeEvent.poster)}
                         alt={activeEvent.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
@@ -653,7 +734,7 @@ export default function StudentHomePage() {
                       <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
                         {activeEventUrgency?.urgent
                           ? activeEventUrgency.label
-                          : `${activeEvent.registrationsCount}/${activeEvent.capacity} seats filled`}
+                          : `${activeEvent.registrationsCount || 0}/${activeEvent.capacity || "∞"} seats filled`}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -753,6 +834,67 @@ export default function StudentHomePage() {
           </aside>
         </div>
 
+        {/* MY CLUB & MEMBERSHIP APPLICATION STATUS (Visible directly on Home) */}
+        {isAuthenticated && myClubStatusItems.length > 0 && (
+          <section
+            aria-label="Your Club and Membership Status"
+            className="mt-6 editorial-card p-5 bg-[var(--surface)]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[var(--accent-highlight)]" />
+                <h2 className="font-display font-bold text-base text-[var(--ink-heading)]">
+                  Your Club Proposals &amp; Requests
+                </h2>
+              </div>
+              <Link
+                to="/clubs"
+                className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)] flex items-center gap-1"
+              >
+                All proposals <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {myClubStatusItems.map((item) => {
+                const badgeCls =
+                  item.status === "approved"
+                    ? "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30"
+                    : item.status === "rejected"
+                    ? "bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30"
+                    : "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30";
+                const badgeLabel =
+                  item.status === "approved"
+                    ? "Approved"
+                    : item.status === "rejected"
+                    ? "Declined"
+                    : "Pending";
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.link}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-3.5 hover:border-[var(--border-strong)] transition-colors block"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                        {item.kind}
+                      </span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}>
+                        {badgeLabel}
+                      </span>
+                    </div>
+                    <div className="font-display font-bold text-sm text-[var(--ink-heading)] truncate">
+                      {item.title}
+                    </div>
+                    <p className="text-xs text-[var(--ink-muted)] line-clamp-2 mt-0.5">
+                      {item.detail}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* BELOW-THE-FOLD: ACTIVITY FEED & PERSONALIZED PICKS */}
         <div className="mt-10 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Recent Campus Activity Feed */}
@@ -776,33 +918,39 @@ export default function StudentHomePage() {
             </div>
 
             <div className="divide-y divide-[var(--border)]">
-              {activityFeed.map((item) => (
-                <Link
-                  key={item.id}
-                  to={item.link}
-                  className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-4 group"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] px-2.5 py-0.5 text-[10.5px] font-semibold">
-                        {item.kind}
-                      </span>
-                      <span className="text-xs font-semibold text-[var(--ink)]">
-                        {item.clubName}
-                      </span>
+              {activityFeed.length === 0 ? (
+                <p className="text-sm text-[var(--ink-muted)] py-4">
+                  No recent campus activity yet. Newly published events, club approvals, and announcements will appear here automatically.
+                </p>
+              ) : (
+                activityFeed.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={item.link}
+                    className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-4 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                          {item.kind}
+                        </span>
+                        <span className="text-xs font-semibold text-[var(--ink)]">
+                          {item.clubName}
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-sm text-[var(--ink)] group-hover:text-[var(--accent-highlight)] transition-colors">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs text-[var(--ink-muted)] line-clamp-2 mt-0.5">
+                        {item.subtitle}
+                      </p>
                     </div>
-                    <h3 className="font-display font-bold text-sm text-[var(--ink)] group-hover:text-[var(--accent-highlight)] transition-colors">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-[var(--ink-muted)] line-clamp-2 mt-0.5">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                  <span className="text-[11px] text-[var(--ink-muted)] shrink-0 mt-1">
-                    {formatEventDate(item.date)}
-                  </span>
-                </Link>
-              ))}
+                    <span className="text-[11px] text-[var(--ink-muted)] shrink-0 mt-1">
+                      {formatEventDate(item.date)}
+                    </span>
+                  </Link>
+                ))
+              )}
             </div>
           </section>
 
@@ -828,11 +976,13 @@ export default function StudentHomePage() {
 
             <div className="space-y-3">
               {personalizedEvents.map((evt) => {
-                const club = approvedClubs.find((c) => c._id === evt.clubId);
+                const club = approvedClubs.find((c) => c._id === extractId(evt.clubId));
                 const registered = registrations.some(
-                  (r) => r.eventId === evt._id && r.status !== "cancelled"
+                  (r) => extractId(r.eventId) === evt._id && r.status !== "cancelled"
                 );
-                const bookmarked = bookmarks.some((b) => b.eventId === evt._id);
+                const bookmarked = bookmarks.some(
+                  (b) => extractId(b.targetId || b.eventId) === evt._id
+                );
                 return (
                   <div
                     key={evt._id}
@@ -840,7 +990,7 @@ export default function StudentHomePage() {
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <img
-                        src={evt.poster}
+                        src={resolveMediaUrl(evt.poster)}
                         alt={evt.title}
                         className="w-12 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
                       />

@@ -1,128 +1,97 @@
-const { Getevent, GetEventById, GetMyEvent, CreateEvent, UpdateEvent, DeleteEvent } = require("../services/event.service")
-const Event=require('../models/event.model')
-const getEventsController=async(req,resp)=>{
-    try{
-    const data=await Getevent()
-    resp.json({
-        success:true,
+const {
+    Getevent,
+    GetEventById,
+    GetEventBySlug,
+    GetMyEvent,
+    CreateEvent,
+    UpdateEvent,
+    DeleteEvent
+} = require("../services/event.service");
+const { asyncHandler } = require("../config/env");
+
+const getEventsController = asyncHandler(async (req, res) => {
+    const { search, category, pricing, clubId, upcoming, page, limit } = req.query;
+    const result = await Getevent({
+        search,
+        category,
+        pricing,
+        clubId,
+        upcoming,
+        page,
+        limit
+    });
+
+    return res.status(200).json({
+        success: true,
+        count: result.events.length,
+        pagination: result.pagination,
+        data: result.events
+    });
+});
+
+const getEventByIdController = asyncHandler(async (req, res) => {
+    const data = await GetEventById(req.params.eventId);
+
+    return res.status(200).json({
+        success: true,
         data
-    })
-    }catch(err){
-        resp.json({
-            success:false,
-            message:err.message
-        })
-    }
-}
+    });
+});
 
-const getEventByIdController=async(req,resp)=>{
-    try{
-        const eventId=req.params.eventId
-        const data=await GetEventById(eventId)
-        resp.json({
-            success:true,
-            data
-        })
-    }catch(err){
-        resp.json({
-            success:false,
-            message:err.message
-        })
-    }
-}
+const getEventBySlugController = asyncHandler(async (req, res) => {
+    const data = await GetEventBySlug(req.params.slug);
 
-const getMyEventController=async(req,resp)=>{
-    try{
-        const user=await GetMyEvent(req.user.id)
-        resp.json({
-            success:true,
-            data:user
-        })
-    }catch(err){
-        resp.json({
-            success:false,
-            message:err.message
-        })
-    }
-}
+    return res.status(200).json({
+        success: true,
+        data
+    });
+});
 
-const createEventController=async(req,resp)=>{
-    try{
-    const ans=await CreateEvent(req.body)
-    resp.json({
-        success:true,
-        data:ans
-    })
-    }catch(err){
-        resp.json({
-            success:false,
-            message:err.message
-        })
-    }
-}
+const getMyEventController = asyncHandler(async (req, res) => {
+    const { clubId, page, limit } = req.query;
+    const result = await GetMyEvent(req.user, { clubId, page, limit });
 
-const updateEventController=async(req,resp)=>{
-    try{
-       const event=await Event.findById(req.params.eventId)
-       if (!event) {
-    return resp.status(404).json({
-        success: false,
-        message: "event not found"
-    })
-}
-        if(req.user.role!=="super_admin" && event.createdBy.toString()!==req.user.id.toString()){
-            return resp.json({
-                success:false,
-                message:"you are not authorized to update this event"
-            })
-        }
-         const ans=await UpdateEvent(req.params.eventId,req.body)
-        resp.json({
-            success:true,
-            data:ans
-        })
-    }catch(err){
-        resp.json({
-            success:false,
-            message:err.message
-        })
-    }
-}
+    return res.status(200).json({
+        success: true,
+        count: result.events.length,
+        pagination: result.pagination,
+        data: result.events
+    });
+});
 
+const createEventController = asyncHandler(async (req, res) => {
+    const created = await CreateEvent(req.body, req.user);
 
-const deleteEventController=async(req,resp)=>{
-    try{
-        const event=await Event.findById(req.params.eventId)
-        if (!event) {
-    return resp.status(404).json({
-        success: false,
-        message: "event not found"
-    })
-}
-        if(req.user.role!=="super_admin" && event.createdBy.toString()!==req.user.id.toString()){
-            return resp.json({
-                success:false,
-               message:"you are not authorized to delete this event"
-            })
-        }
-        const ans=await DeleteEvent(req.params.eventId)
-        resp.json({
-            success:true,
-            data:ans
-        })
-    }catch(err){
-        resp.json({
-            success:false,
-            message:err.message
-        })
-    }
-}
+    return res.status(201).json({
+        success: true,
+        data: created
+    });
+});
 
-module.exports={
+const updateEventController = asyncHandler(async (req, res) => {
+    const updated = await UpdateEvent(req.params.eventId, req.body, req.user);
+
+    return res.status(200).json({
+        success: true,
+        data: updated
+    });
+});
+
+const deleteEventController = asyncHandler(async (req, res) => {
+    const deleted = await DeleteEvent(req.params.eventId, req.user);
+
+    return res.status(200).json({
+        success: true,
+        data: deleted
+    });
+});
+
+module.exports = {
     getEventsController,
     getEventByIdController,
+    getEventBySlugController,
     getMyEventController,
     createEventController,
     updateEventController,
     deleteEventController
-}
+};

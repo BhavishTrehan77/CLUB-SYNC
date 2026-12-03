@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import { AppProvider, useApp } from "./context/AppContext";
 import { useLenisScroll } from "./hooks/useLenisScroll";
@@ -28,6 +28,8 @@ import AiScoutPage from "./pages/AiScoutPage";
 import ClubAdminPage from "./pages/ClubAdminPage";
 import SuperAdminPage from "./pages/SuperAdminPage";
 
+const ENABLE_DEMO_SWITCHER = import.meta.env.VITE_ENABLE_DEMO_SWITCHER === "true";
+
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -36,10 +38,33 @@ function ScrollToTop() {
   return null;
 }
 
+function ProtectedRoute({ allowedRoles = null, children }) {
+  const { isAuthenticated, user, initializing } = useApp();
+  const location = useLocation();
+
+  if (initializing && isAuthenticated) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center text-sm text-[var(--ink-muted)]">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/auth" state={{ from: location.pathname }} replace />;
+  }
+
+  if (Array.isArray(allowedRoles) && !allowedRoles.includes(user.role)) {
+    return <Navigate to="/home" replace />;
+  }
+
+  return children;
+}
+
 function AppShell() {
   useLenisScroll();
   const location = useLocation();
-  const { isAuthenticated } = useApp();
+  const { isAuthenticated, apiError, refreshData } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const isPublicPage =
@@ -71,6 +96,21 @@ function AppShell() {
         <Navbar onOpenMobileNav={() => setMobileNavOpen(true)} />
 
         <main className="flex-1">
+          {apiError && (
+            <div
+              role="alert"
+              className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[var(--rose)]/35 bg-[var(--rose-soft)] text-[var(--rose-ink)] px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3"
+            >
+              <span>{apiError}</span>
+              <button
+                type="button"
+                onClick={() => refreshData()}
+                className="editorial-btn bg-[var(--surface)] text-[var(--ink)] px-3 py-1 text-xs font-semibold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <AnimatePresence mode="wait">
             <PageTransition key={location.pathname}>
               <Routes location={location}>
@@ -84,12 +124,47 @@ function AppShell() {
                 <Route path="/clubs/:slug" element={<ClubDetailPage />} />
                 <Route path="/events" element={<EventsListPage />} />
                 <Route path="/events/:slug" element={<EventDetailPage />} />
-                <Route path="/my-space" element={<MySpacePage />} />
-                <Route path="/profile" element={<MySpacePage />} />
-                <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/ai" element={<AiScoutPage />} />
-                <Route path="/club-admin" element={<ClubAdminPage />} />
-                <Route path="/super-admin" element={<SuperAdminPage />} />
+                <Route
+                  path="/my-space"
+                  element={
+                    <ProtectedRoute>
+                      <MySpacePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/profile"
+                  element={
+                    <ProtectedRoute>
+                      <MySpacePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/notifications"
+                  element={
+                    <ProtectedRoute>
+                      <NotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/club-admin"
+                  element={
+                    <ProtectedRoute allowedRoles={["club_admin", "super_admin"]}>
+                      <ClubAdminPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/super-admin"
+                  element={
+                    <ProtectedRoute allowedRoles={["super_admin"]}>
+                      <SuperAdminPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route path="*" element={<StudentHomePage />} />
               </Routes>
             </PageTransition>
@@ -97,7 +172,7 @@ function AppShell() {
         </main>
       </div>
 
-      {!isAuthenticated && <DemoRoleSwitcher />}
+      {ENABLE_DEMO_SWITCHER && !isAuthenticated && <DemoRoleSwitcher />}
       <AiAssistantWidget />
       <JoinClubModal />
     </div>

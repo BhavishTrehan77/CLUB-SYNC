@@ -36,7 +36,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
   };
 
   const roleItems = [];
-  if (user.role === "club_admin") {
+  if (user.role === "club_admin" || user.role === "super_admin") {
     roleItems.push({ to: "/club-admin", label: "Club Studio", icon: LayoutDashboard });
   }
   if (user.role === "super_admin") {

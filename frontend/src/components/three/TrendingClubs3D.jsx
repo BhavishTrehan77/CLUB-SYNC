@@ -1,6 +1,8 @@
 import { useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Users, MapPin, ArrowUpRight, Sparkles } from "lucide-react";
+import { ClubLogo } from "../ui/ClubMedia";
+import { getClubCoverUrl } from "../../lib/media";
 
 export default function TrendingClubs3D({ clubs = [] }) {
   const [activeIndex, setActiveIndex] = useState(2);
@@ -102,7 +104,7 @@ export default function TrendingClubs3D({ clubs = [] }) {
               >
                 <div className="relative h-36 rounded-xl border border-[var(--border)] overflow-hidden mb-4 bg-[var(--surface-alt)]">
                   <img
-                    src={club.coverImage}
+                    src={getClubCoverUrl(club.coverImage)}
                     alt={`${club.name} campus activity`}
                     className="w-full h-full object-cover"
                     loading="lazy"
@@ -129,9 +131,10 @@ export default function TrendingClubs3D({ clubs = [] }) {
                       {club.tagline}
                     </p>
                   </div>
-                  <div className="w-9 h-9 rounded-xl shrink-0 border border-[var(--border)] bg-[#F4F4F5] text-[#111827] text-xs font-bold flex items-center justify-center">
-                    {club.logo}
-                  </div>
+                  <ClubLogo
+                    club={club}
+                    className="w-9 h-9 rounded-xl shrink-0 border border-[var(--border)] bg-[#F4F4F5] text-[#111827] text-xs font-bold flex items-center justify-center"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-[var(--ink-muted)] border-t border-[var(--border)] pt-3 mt-3">

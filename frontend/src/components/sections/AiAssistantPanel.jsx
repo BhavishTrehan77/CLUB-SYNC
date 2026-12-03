@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Send, Sparkles, ArrowUpRight, Check, Plus, Ticket, Calendar, MapPin } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../context/AppContext";
-import { formatEventDate } from "../../lib/dateUtils";
+import { extractId, formatEventDate } from "../../lib/dateUtils";
 
 const SUGGESTIONS = [
   "I love art, painting & photography",
@@ -37,6 +37,9 @@ export default function AiAssistantPanel({
   compact = false,
 }) {
   const {
+    user,
+    approvedClubs,
+    publishedEvents,
     memberships,
     registrations,
     openJoinClubModal,
@@ -70,7 +73,11 @@ export default function AiAssistantPanel({
     setThinking(true);
 
     setTimeout(() => {
-      const res = api.queryAssistant(clean);
+      const res = api.queryAssistant(clean, {
+        clubs: approvedClubs,
+        events: publishedEvents,
+        userInterests: user.interests || [],
+      });
       setMessages((prev) => [
         ...prev,
         {
@@ -146,7 +153,7 @@ export default function AiAssistantPanel({
                   </div>
                   <div className={`grid gap-2 ${compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
                     {m.clubs.map((club) => {
-                      const mem = memberships.find((item) => item.clubId === club._id);
+                      const mem = memberships.find((item) => extractId(item.clubId) === club._id);
                       const status = mem?.status;
                       return (
                         <div
@@ -206,7 +213,9 @@ export default function AiAssistantPanel({
                   </div>
                   <div className={`grid gap-2 ${compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
                     {m.events.map((evt) => {
-                      const reg = registrations.some((r) => r.eventId === evt._id);
+                      const reg = registrations.some(
+                        (r) => extractId(r.eventId) === evt._id && r.status !== "cancelled"
+                      );
                       return (
                         <div
                           key={evt._id}

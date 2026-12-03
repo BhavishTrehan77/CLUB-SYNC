@@ -68,10 +68,34 @@ const eventSchema = new mongoose.Schema(
             type: Number,
             min: 1
         },
+        registrationsCount: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+        price: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+        eligibility: {
+            type: String,
+            trim: true,
+            default: "Open to all university students"
+        },
+        tags: {
+            type: [String],
+            default: []
+        },
         status: {
             type: String,
             enum: ["draft", "published", "cancelled", "completed"],
             default: "draft"
+        },
+        cancellationReason: {
+            type: String,
+            trim: true,
+            default: null
         }
     },
     { timestamps: true }
@@ -81,6 +105,7 @@ const eventSchema = new mongoose.Schema(
 eventSchema.index({ status: 1, startDate: 1 });
 eventSchema.index({ clubId: 1, startDate: 1 });
 eventSchema.index({ category: 1, status: 1, startDate: 1 });
+eventSchema.index({ createdBy: 1, startDate: -1 });
 
 const Event = mongoose.model("Event", eventSchema);
 
