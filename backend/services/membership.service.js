@@ -3,6 +3,9 @@ const Club = require("../models/club.model.js");
 const Membership = require("../models/membership.model.js");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model.js");
 const AppError = require("../utils/AppError.js");
+const { bumpNamespaceVersion, delKeys } = require("./cache.service.js");
+const { createNotificationSafe } = require("./notification.service.js");
+const { enqueueMembershipDecisionEmail } = require("../queue/EmailQueue.js");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -169,6 +172,10 @@ const leaveClub = async (clubId, userId) => {
             { _id: clubId, followersCount: { $gt: 0 } },
             { $inc: { followersCount: -1 } }
         );
+        await Promise.all([
+            bumpNamespaceVersion("clubs"),
+            delKeys(`clubs:detail:id:${clubId}`)
+        ]);
     }
 
     return membership;
@@ -299,6 +306,31 @@ const approveMembershipRequest = async (membershipId, actorUser) => {
         { $inc: { followersCount: 1 } }
     );
 
+    const club = await Club.findById(application.clubId).select("name slug").lean();
+    await Promise.all([
+        bumpNamespaceVersion("clubs"),
+        delKeys(
+            `clubs:detail:id:${application.clubId}`,
+            club?.slug ? `clubs:detail:slug:${club.slug}` : null
+        ),
+        createNotificationSafe({
+            userId: application.userId,
+            type: "membership",
+            title: `Welcome to ${club?.name || "the club"}!`,
+            message: `Your membership (${approvedMembership.role}) has been approved.`,
+            link: club?.slug ? `/clubs/${club.slug}` : "/my-space"
+        })
+    ]);
+
+    if (application.applicantEmail) {
+        enqueueMembershipDecisionEmail({
+            email: application.applicantEmail,
+            clubName: club?.name || "Campus Club",
+            decision: "approved",
+            role: approvedMembership.role
+        });
+    }
+
     return approvedMembership;
 };
 
@@ -339,6 +371,23 @@ const rejectMembershipRequest = async (membershipId, actorUser) => {
 
     if (!membership) {
         throw new AppError("This application has already been processed.", 409);
+    }
+
+    const club = await Club.findById(application.clubId).select("name slug").lean();
+    await createNotificationSafe({
+        userId: application.userId,
+        type: "membership",
+        title: `Membership update: ${club?.name || "Club"}`,
+        message: `Your membership application to ${club?.name || "the club"} was declined.`,
+        link: club?.slug ? `/clubs/${club.slug}` : "/clubs"
+    });
+
+    if (application.applicantEmail) {
+        enqueueMembershipDecisionEmail({
+            email: application.applicantEmail,
+            clubName: club?.name || "Campus Club",
+            decision: "rejected"
+        });
     }
 
     return membership;

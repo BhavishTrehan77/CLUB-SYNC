@@ -4,6 +4,7 @@ const {
     RefreshSession,
     GetMe,
     LogoutUser,
+    UpdateInterests,
     forgot,
     reset
 } = require("../services/user.service");
@@ -56,6 +57,15 @@ const logout = asyncHandler(async (req, res) => {
     });
 });
 
+const updateMyInterests = asyncHandler(async (req, res) => {
+    const user = await UpdateInterests(req.user.id, req.body?.interests);
+
+    return res.status(200).json({
+        success: true,
+        data: { user }
+    });
+});
+
 const forgetting = asyncHandler(async (req, res) => {
     const { email } = req.body || {};
     const result = await forgot(email);
@@ -82,6 +92,7 @@ module.exports = {
     refresh,
     me,
     logout,
+    updateMyInterests,
     forgetting,
     reseting
 };

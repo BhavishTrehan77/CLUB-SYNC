@@ -2,7 +2,14 @@ const mongoose = require("mongoose");
 const Registration = require("../models/registration.model");
 const Event = require("../models/event.model");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model");
+const User = require("../models/user.model");
 const AppError = require("../utils/AppError");
+const { bumpNamespaceVersion, delKeys } = require("./cache.service");
+const { createNotificationSafe } = require("./notification.service");
+const {
+    enqueueEventRegistrationEmail,
+    enqueueEventReminderJob
+} = require("../queue/EmailQueue");
 
 const assertEventAdminAccess = async (actorUser, clubId) => {
     if (!actorUser) {
@@ -77,21 +84,52 @@ const RegisterEvent = async (eventId, userId) => {
     }
 
     try {
+        let savedReg;
         if (existing && existing.status === "cancelled") {
             existing.status = "registered";
             existing.registeredAt = new Date();
             existing.checkedInAt = undefined;
             await existing.save();
-            return existing;
+            savedReg = existing;
+        } else {
+            savedReg = await Registration.create({
+                eventId,
+                userId,
+                status: "registered",
+                registeredAt: new Date()
+            });
         }
 
-        const created = await Registration.create({
-            eventId,
-            userId,
-            status: "registered",
-            registeredAt: new Date()
-        });
-        return created;
+        await Promise.all([
+            bumpNamespaceVersion("events"),
+            delKeys(`events:detail:id:${event._id}`, `events:detail:slug:${event.slug}`),
+            createNotificationSafe({
+                userId,
+                type: "registration",
+                title: `Registered: ${event.title}`,
+                message: `Your spot is confirmed at ${event.venue}.`,
+                link: `/events/${event.slug}`
+            })
+        ]);
+
+        const studentUser = await User.findById(userId).select("email").lean();
+        if (studentUser?.email) {
+            enqueueEventRegistrationEmail({
+                email: studentUser.email,
+                eventTitle: event.title,
+                venue: event.venue,
+                startDate: event.startDate
+            });
+            enqueueEventReminderJob({
+                registrationId: savedReg._id.toString(),
+                email: studentUser.email,
+                eventTitle: event.title,
+                venue: event.venue,
+                startDate: event.startDate
+            });
+        }
+
+        return savedReg;
     } catch (err) {
         // Roll back the reserved seat count if Registration write fails (e.g., concurrent duplicate 11000)
         await Event.updateOne(
@@ -126,6 +164,10 @@ const CancelRegisteration = async (eventId, userId) => {
             { _id: eventId, registrationsCount: { $gt: 0 } },
             { $inc: { registrationsCount: -1 } }
         );
+        await Promise.all([
+            bumpNamespaceVersion("events"),
+            delKeys(`events:detail:id:${eventId}`)
+        ]);
     }
 
     return existing;

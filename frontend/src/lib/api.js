@@ -1,10 +1,5 @@
 import { INTEREST_OPTIONS } from "../data/users";
-import {
-  INITIAL_ANNOUNCEMENTS,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_CATEGORIES,
-  INITIAL_MODERATION_QUEUE,
-} from "../data/notifications";
+import { INITIAL_CATEGORIES } from "../data/notifications";
 import { extractId } from "./dateUtils";
 
 export const AUTH_SESSION_KEY = "clubsync_auth_session";
@@ -204,6 +199,15 @@ export const api = {
 
   async getMe() {
     const payload = await httpRequest("/v1/me", { auth: true });
+    return payload.data.user;
+  },
+
+  async updateMyInterests(interests) {
+    const payload = await httpRequest("/v1/me/interests", {
+      method: "PATCH",
+      body: { interests },
+      auth: true,
+    });
     return payload.data.user;
   },
 
@@ -466,13 +470,82 @@ export const api = {
     return payload.data;
   },
 
-  // --- Client-side fallback defaults for features scheduled for Phase 4 ---
+  // --- Announcements, Notifications & Reports ---
+  async getAnnouncements(params = {}) {
+    const query = buildQuery({ limit: 30, ...params });
+    const payload = await httpRequest(`/announcements${query}`);
+    return payload.data || [];
+  },
+
+  async createAnnouncement(data) {
+    const payload = await httpRequest("/announcements", {
+      method: "POST",
+      body: data,
+      auth: true,
+    });
+    return payload.data;
+  },
+
+  async deleteAnnouncement(announcementId) {
+    const payload = await httpRequest(`/announcements/${encodeURIComponent(announcementId)}`, {
+      method: "DELETE",
+      auth: true,
+    });
+    return payload.data;
+  },
+
+  async getNotifications(params = {}) {
+    const query = buildQuery({ limit: 30, ...params });
+    const payload = await httpRequest(`/notifications${query}`, { auth: true });
+    return {
+      notifications: payload.data || [],
+      unreadCount: payload.unreadCount || 0,
+    };
+  },
+
+  async markNotificationRead(notificationId) {
+    const payload = await httpRequest(
+      `/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: "PATCH", auth: true }
+    );
+    return payload.data;
+  },
+
+  async markAllNotificationsRead() {
+    const payload = await httpRequest("/notifications/read-all", {
+      method: "PATCH",
+      auth: true,
+    });
+    return payload.data;
+  },
+
+  async submitReport(data) {
+    const payload = await httpRequest("/reports", {
+      method: "POST",
+      body: data,
+      auth: true,
+    });
+    return payload.data;
+  },
+
+  async getReports(params = {}) {
+    const query = buildQuery({ limit: 30, ...params });
+    const payload = await httpRequest(`/reports${query}`, { auth: true });
+    return payload.data || [];
+  },
+
+  async resolveReport(reportId, status) {
+    const payload = await httpRequest(`/reports/${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      body: { status },
+      auth: true,
+    });
+    return payload.data;
+  },
+
   getInitialClientExtras() {
     return {
-      announcements: INITIAL_ANNOUNCEMENTS,
-      notifications: INITIAL_NOTIFICATIONS,
       categories: INITIAL_CATEGORIES,
-      moderationQueue: INITIAL_MODERATION_QUEUE,
     };
   },
 

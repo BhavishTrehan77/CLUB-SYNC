@@ -47,10 +47,10 @@ export function AppProvider({ children }) {
   const [memberships, setMemberships] = useState([]);
 
   const extras = api.getInitialClientExtras();
-  const [announcements, setAnnouncements] = useState(extras.announcements);
-  const [notifications, setNotifications] = useState(extras.notifications);
+  const [announcements, setAnnouncements] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [categories, setCategories] = useState(extras.categories);
-  const [moderationQueue, setModerationQueue] = useState(extras.moderationQueue);
+  const [moderationQueue, setModerationQueue] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
@@ -109,6 +109,8 @@ export function AppProvider({ children }) {
     setMemberships([]);
     setPendingClubs([]);
     setManagedEvents([]);
+    setNotifications([]);
+    setModerationQueue([]);
   }, []);
 
   useEffect(() => {
@@ -127,12 +129,14 @@ export function AppProvider({ children }) {
       setApiError("");
 
       try {
-        const [publicClubs, publicEvents] = await Promise.all([
+        const [publicClubs, publicEvents, publicAnnouncements] = await Promise.all([
           api.getClubs(),
           api.getEvents(),
+          api.getAnnouncements().catch(() => []),
         ]);
         setClubs(publicClubs);
         setEvents(publicEvents);
+        setAnnouncements(publicAnnouncements);
 
         if (!activeSession?.accessToken) {
           setUser(getGuestUser());
@@ -142,6 +146,8 @@ export function AppProvider({ children }) {
           setMemberships([]);
           setPendingClubs([]);
           setManagedEvents([]);
+          setNotifications([]);
+          setModerationQueue([]);
           return;
         }
 
@@ -156,33 +162,39 @@ export function AppProvider({ children }) {
         writeStoredAuthSession(updatedSession);
         setAuthSession(updatedSession);
 
-        const [myRegs, myBookmarks, myMemberships] = await Promise.all([
+        const [myRegs, myBookmarks, myMemberships, myNotifs] = await Promise.all([
           api.getMyRegistrations().catch(() => []),
           api.getBookmarks().catch(() => ({ eventBookmarks: [], clubBookmarks: [] })),
           formattedUser.role === "super_admin"
             ? Promise.resolve([])
             : api.getMyMemberships().catch(() => []),
+          api.getNotifications().catch(() => ({ notifications: [] })),
         ]);
 
         setRegistrations(myRegs);
         setBookmarks(myBookmarks.eventBookmarks || []);
         setSavedClubs(myBookmarks.clubBookmarks || []);
         setMemberships(myMemberships);
+        setNotifications(myNotifs.notifications || []);
 
         if (formattedUser.role === "super_admin") {
-          const [pending, adminEvents] = await Promise.all([
+          const [pending, adminEvents, reportsList] = await Promise.all([
             api.getPendingClubs().catch(() => []),
             api.getMyEvents().catch(() => []),
+            api.getReports().catch(() => []),
           ]);
           setPendingClubs(pending);
           setManagedEvents(adminEvents);
+          setModerationQueue(reportsList);
         } else if (formattedUser.role === "club_admin") {
           const adminEvents = await api.getMyEvents().catch(() => []);
           setPendingClubs([]);
           setManagedEvents(adminEvents);
+          setModerationQueue([]);
         } else {
           setPendingClubs([]);
           setManagedEvents([]);
+          setModerationQueue([]);
         }
       } catch (err) {
         const message =
@@ -383,36 +395,71 @@ export function AppProvider({ children }) {
     [requireAuthAction, memberships, clubs, leaveOrWithdrawClub]
   );
 
-  const updateUserInterests = useCallback((interests) => {
-    setUser((prev) => ({ ...prev, interests }));
-  }, []);
+  const updateUserInterests = useCallback(
+    async (interests) => {
+      setUser((prev) => ({ ...prev, interests }));
+      if (!isAuthenticated) return;
+      try {
+        await api.updateMyInterests(interests);
+      } catch (err) {
+        addToast(err instanceof Error ? err.message : "Failed to save interests.", "default");
+      }
+    },
+    [isAuthenticated, addToast]
+  );
 
-  const markNotificationRead = useCallback((id) => {
-    setNotifications((prev) =>
-      prev.map((item) => (item._id === id ? { ...item, read: true } : item))
-    );
-  }, []);
+  const markNotificationRead = useCallback(
+    async (id) => {
+      setNotifications((prev) =>
+        prev.map((item) => (item._id === id ? { ...item, read: true } : item))
+      );
+      if (!isAuthenticated) return;
+      try {
+        await api.markNotificationRead(id);
+      } catch {
+        // Non-blocking
+      }
+    },
+    [isAuthenticated]
+  );
 
-  const markAllNotificationsRead = useCallback(() => {
+  const markAllNotificationsRead = useCallback(async () => {
     setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+    if (isAuthenticated) {
+      try {
+        await api.markAllNotificationsRead();
+      } catch {
+        // Non-blocking
+      }
+    }
     addToast("All notifications marked read", "default");
-  }, [addToast]);
+  }, [isAuthenticated, addToast]);
 
   const createAnnouncementLocal = useCallback(
-    ({ clubId, title, body, tag = "Update" }) => {
-      const ann = {
-        _id: `ann_${Date.now()}`,
-        clubId,
-        authorName: user.name,
-        title,
-        body,
-        tag,
-        createdAt: new Date().toISOString(),
-      };
-      setAnnouncements((prev) => [ann, ...prev]);
-      return ann;
+    async ({ clubId, title, body, tag = "Update" }) => {
+      const created = await api.createAnnouncement({ clubId, title, body, tag });
+      await refreshData();
+      return created;
     },
-    [user.name]
+    [refreshData]
+  );
+
+  const deleteAnnouncement = useCallback(
+    async (announcementId) => {
+      await api.deleteAnnouncement(announcementId);
+      await refreshData();
+    },
+    [refreshData]
+  );
+
+  const submitReport = useCallback(
+    async ({ targetType, targetId, reason }) => {
+      if (!requireAuthAction()) return null;
+      const created = await api.submitReport({ targetType, targetId, reason });
+      addToast("Report submitted for Super Admin review.", "lime");
+      return created;
+    },
+    [requireAuthAction, addToast]
   );
 
   const addCategoryLocal = useCallback((name, color = "#EFE3DC") => {
@@ -432,11 +479,13 @@ export function AppProvider({ children }) {
     setCategories((prev) => prev.filter((c) => c.id !== id));
   }, []);
 
-  const resolveModerationLocal = useCallback((id, status) => {
-    setModerationQueue((prev) =>
-      prev.map((m) => (m._id === id ? { ...m, status } : m))
-    );
-  }, []);
+  const resolveModerationLocal = useCallback(
+    async (id, status) => {
+      await api.resolveReport(id, status);
+      await refreshData();
+    },
+    [refreshData]
+  );
 
   const approvedClubs = clubs.filter((c) => c.status === "approved");
   const publishedEvents = events.filter((e) => e.status === "published");
@@ -490,6 +539,8 @@ export function AppProvider({ children }) {
         markNotificationRead,
         markAllNotificationsRead,
         createAnnouncementLocal,
+        deleteAnnouncement,
+        submitReport,
         addCategoryLocal,
         deleteCategoryLocal,
         resolveModerationLocal,

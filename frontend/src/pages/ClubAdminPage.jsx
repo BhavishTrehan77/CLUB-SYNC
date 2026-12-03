@@ -50,6 +50,7 @@ export default function ClubAdminPage() {
     announcements,
     reviewMembershipRequest,
     createAnnouncementLocal,
+    deleteAnnouncement,
     refreshData,
     addToast,
   } = useApp();
@@ -167,7 +168,7 @@ export default function ClubAdminPage() {
   }, [managedEvents, managedClub?._id]);
 
   const clubAnnouncements = useMemo(
-    () => announcements.filter((a) => a.clubId === managedClub?._id),
+    () => announcements.filter((a) => extractId(a.clubId) === managedClub?._id),
     [announcements, managedClub?._id]
   );
 
@@ -323,15 +324,28 @@ export default function ClubAdminPage() {
     }
   };
 
-  const handlePostAnnouncement = (e) => {
+  const handlePostAnnouncement = async (e) => {
     e.preventDefault();
     if (!annForm.title.trim() || !managedClub?._id) return;
-    createAnnouncementLocal({
-      clubId: managedClub._id,
-      ...annForm,
-    });
-    setAnnForm({ title: "", body: "", tag: "Update" });
-    addToast("Announcement posted (UI preview)", "lime");
+    try {
+      await createAnnouncementLocal({
+        clubId: managedClub._id,
+        ...annForm,
+      });
+      setAnnForm({ title: "", body: "", tag: "Update" });
+      addToast("Announcement posted and sent to club members!", "lime");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to post announcement.", "default");
+    }
+  };
+
+  const handleDeleteAnnouncement = async (announcementId) => {
+    try {
+      await deleteAnnouncement(announcementId);
+      addToast("Bulletin deleted", "default");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to delete bulletin.", "default");
+    }
   };
 
   const exportCsv = () => {
@@ -1130,19 +1144,29 @@ export default function ClubAdminPage() {
               Sent Bulletins ({clubAnnouncements.length})
             </h2>
             {clubAnnouncements.map((a) => (
-              <div key={a._id} className="editorial-card p-5">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
-                    {a.tag}
-                  </span>
-                  <span className="text-xs text-[var(--ink-muted)]">
-                    {formatEventDate(a.createdAt)}
-                  </span>
+              <div key={a._id} className="editorial-card p-5 flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
+                      {a.tag}
+                    </span>
+                    <span className="text-xs text-[var(--ink-muted)]">
+                      {formatEventDate(a.createdAt)}
+                    </span>
+                  </div>
+                  <div className="font-display font-bold text-base text-[var(--ink-heading)]">
+                    {a.title}
+                  </div>
+                  <p className="text-sm text-[var(--ink-muted)] mt-1">{a.body}</p>
                 </div>
-                <div className="font-display font-bold text-base text-[var(--ink-heading)]">
-                  {a.title}
-                </div>
-                <p className="text-sm text-[var(--ink-muted)] mt-1">{a.body}</p>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteAnnouncement(a._id)}
+                  aria-label="Delete bulletin"
+                  className="editorial-btn bg-[var(--surface)] text-[var(--rose)] p-2 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             ))}
           </div>

@@ -6,8 +6,28 @@ const Bookmark = require("../models/bookmark.model");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model");
 const { generateSlug } = require("../utils/generateSlug");
 const AppError = require("../utils/AppError");
+const Notification = require("../models/notification.model");
+const {
+    getJson,
+    setJson,
+    delKeys,
+    getNamespaceVersion,
+    bumpNamespaceVersion
+} = require("./cache.service");
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const invalidateEventCache = async (event) => {
+    await Promise.all([
+        bumpNamespaceVersion("events"),
+        event?._id
+            ? delKeys(
+                  `events:detail:id:${event._id}`,
+                  event.slug ? `events:detail:slug:${event.slug}` : null
+              )
+            : null
+    ]);
+};
 
 const assertClubScope = async (actorUser, clubId) => {
     if (!actorUser) {
@@ -106,6 +126,13 @@ const Getevent = async ({
     const parsedLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 24));
     const skip = (parsedPage - 1) * parsedLimit;
 
+    const ver = await getNamespaceVersion("events");
+    const cacheKey = `events:list:v${ver}:${encodeURIComponent(
+        JSON.stringify({ search: cleanSearch, category, pricing, clubId, upcoming, page: parsedPage, limit: parsedLimit })
+    )}`;
+    const cached = await getJson(cacheKey);
+    if (cached) return cached;
+
     const [events, total] = await Promise.all([
         Event.find(query)
             .populate("clubId", "name slug logo category")
@@ -116,7 +143,7 @@ const Getevent = async ({
         Event.countDocuments(query)
     ]);
 
-    return {
+    const result = {
         events,
         pagination: {
             page: parsedPage,
@@ -125,12 +152,19 @@ const Getevent = async ({
             totalPages: Math.ceil(total / parsedLimit) || 1
         }
     };
+
+    await setJson(cacheKey, result, 60);
+    return result;
 };
 
 const GetEventById = async (eventId) => {
     if (!mongoose.Types.ObjectId.isValid(eventId)) {
         throw new AppError("Invalid event ID.", 400);
     }
+
+    const cacheKey = `events:detail:id:${eventId}`;
+    const cached = await getJson(cacheKey);
+    if (cached) return cached;
 
     const event = await Event.findOne({
         _id: eventId,
@@ -143,6 +177,7 @@ const GetEventById = async (eventId) => {
         throw new AppError("Event not found.", 404);
     }
 
+    await setJson(cacheKey, event, 120);
     return event;
 };
 
@@ -151,8 +186,13 @@ const GetEventBySlug = async (slug) => {
         throw new AppError("Invalid event slug.", 400);
     }
 
+    const cleanSlug = slug.trim().toLowerCase();
+    const cacheKey = `events:detail:slug:${cleanSlug}`;
+    const cached = await getJson(cacheKey);
+    if (cached) return cached;
+
     const event = await Event.findOne({
-        slug: slug.trim().toLowerCase(),
+        slug: cleanSlug,
         status: { $in: ["published", "completed"] }
     })
         .populate("clubId", "name slug logo category whatsappLink")
@@ -162,6 +202,7 @@ const GetEventBySlug = async (slug) => {
         throw new AppError("Event not found.", 404);
     }
 
+    await setJson(cacheKey, event, 120);
     return event;
 };
 
@@ -305,6 +346,7 @@ const CreateEvent = async (data, actorUser) => {
         status: allowedCreateStatus
     });
 
+    await invalidateEventCache(created);
     return created;
 };
 
@@ -364,6 +406,35 @@ const UpdateEvent = async (eventId, data, actorUser) => {
         { new: true, runValidators: true }
     );
 
+    await invalidateEventCache(updated);
+
+    if (updates.status === "cancelled" && existing.status !== "cancelled") {
+        try {
+            const regs = await Registration.find({
+                eventId,
+                status: { $in: ["registered", "waitlisted"] }
+            })
+                .select("userId")
+                .lean();
+
+            if (regs.length > 0) {
+                await Notification.insertMany(
+                    regs.map((r) => ({
+                        userId: r.userId,
+                        type: "deadline",
+                        title: `Event cancelled: ${updated.title}`,
+                        message: updated.cancellationReason
+                            ? `Reason: ${updated.cancellationReason}`
+                            : `${updated.title} has been cancelled by the organizer.`,
+                        link: "/events"
+                    }))
+                );
+            }
+        } catch (err) {
+            console.warn("[event] Cancellation notification fan-out failed:", err.message);
+        }
+    }
+
     return updated;
 };
 
@@ -382,7 +453,8 @@ const DeleteEvent = async (eventId, actorUser) => {
     await Promise.all([
         Event.deleteOne({ _id: eventId }),
         Registration.deleteMany({ eventId }),
-        Bookmark.deleteMany({ targetType: "event", targetId: eventId })
+        Bookmark.deleteMany({ targetType: "event", targetId: eventId }),
+        invalidateEventCache(existing)
     ]);
 
     return existing;

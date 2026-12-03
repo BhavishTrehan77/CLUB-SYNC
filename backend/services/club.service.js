@@ -3,8 +3,22 @@ const Club = require("../models/club.model.js");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model.js");
 const { generateSlug } = require("../utils/generateSlug.js");
 const AppError = require("../utils/AppError.js");
+const {
+    getJson,
+    setJson,
+    delKeys,
+    getNamespaceVersion,
+    bumpNamespaceVersion
+} = require("./cache.service.js");
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const invalidateClubCache = async (club) => {
+    await Promise.all([
+        bumpNamespaceVersion("clubs"),
+        club?._id ? delKeys(`clubs:detail:id:${club._id}`, club.slug ? `clubs:detail:slug:${club.slug}` : null) : null
+    ]);
+};
 
 const createClub = async (data, userId) => {
     const {
@@ -97,6 +111,10 @@ const getApprovedClubById = async (clubId) => {
         throw new AppError("Invalid club ID.", 400);
     }
 
+    const cacheKey = `clubs:detail:id:${clubId}`;
+    const cached = await getJson(cacheKey);
+    if (cached) return cached;
+
     const club = await Club.findOne({
         _id: clubId,
         status: "approved"
@@ -108,6 +126,7 @@ const getApprovedClubById = async (clubId) => {
         throw new AppError("Club not found.", 404);
     }
 
+    await setJson(cacheKey, club, 300);
     return club;
 };
 
@@ -116,8 +135,13 @@ const getApprovedClubBySlug = async (slug) => {
         throw new AppError("Invalid club slug.", 400);
     }
 
+    const cleanSlug = slug.trim().toLowerCase();
+    const cacheKey = `clubs:detail:slug:${cleanSlug}`;
+    const cached = await getJson(cacheKey);
+    if (cached) return cached;
+
     const club = await Club.findOne({
-        slug: slug.trim().toLowerCase(),
+        slug: cleanSlug,
         status: "approved"
     })
         .populate("createdBy", "name email")
@@ -127,6 +151,7 @@ const getApprovedClubBySlug = async (slug) => {
         throw new AppError("Club not found.", 404);
     }
 
+    await setJson(cacheKey, club, 300);
     return club;
 };
 
@@ -190,6 +215,13 @@ const GetAllClubs = async ({
     const parsedLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 24));
     const skip = (parsedPage - 1) * parsedLimit;
 
+    const ver = await getNamespaceVersion("clubs");
+    const cacheKey = `clubs:list:v${ver}:${encodeURIComponent(
+        JSON.stringify({ search: cleanSearch, category, recruiting, page: parsedPage, limit: parsedLimit })
+    )}`;
+    const cached = await getJson(cacheKey);
+    if (cached) return cached;
+
     const [clubs, total] = await Promise.all([
         Club.find(query)
             .sort({ createdAt: -1 })
@@ -199,7 +231,7 @@ const GetAllClubs = async ({
         Club.countDocuments(query)
     ]);
 
-    return {
+    const result = {
         clubs,
         pagination: {
             page: parsedPage,
@@ -208,6 +240,9 @@ const GetAllClubs = async ({
             totalPages: Math.ceil(total / parsedLimit) || 1
         }
     };
+
+    await setJson(cacheKey, result, 60);
+    return result;
 };
 
 const updateClub = async (clubId, data) => {
@@ -255,6 +290,7 @@ const updateClub = async (clubId, data) => {
         throw new AppError("Club not found.", 404);
     }
 
+    await invalidateClubCache(updated);
     return updated;
 };
 
@@ -265,5 +301,6 @@ module.exports = {
     getApprovedClubById,
     getApprovedClubBySlug,
     getPendingClubs,
-    updateClub
+    updateClub,
+    invalidateClubCache
 };

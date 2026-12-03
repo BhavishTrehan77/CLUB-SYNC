@@ -7,6 +7,8 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
 const { loadEnvConfig } = require("./config/env");
+const { pingRedis, closeRedisClient } = require("./config/redis");
+const { closeEmailQueue } = require("./queue/EmailQueue");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 
 const UserRouter = require("./routes/user.route");
@@ -17,6 +19,9 @@ const joinRoutes = require("./routes/membership.route");
 const RegisterRoutes = require("./routes/registration.route");
 const adminMembershipRoutes = require("./routes/admin.membership.route");
 const bookmarkRoutes = require("./routes/bookmark.route");
+const announcementRoutes = require("./routes/announcement.route");
+const notificationRoutes = require("./routes/notification.route");
+const reportRoutes = require("./routes/report.route");
 
 const config = loadEnvConfig();
 const app = express();
@@ -57,13 +62,15 @@ app.get("/health", (req, res) => {
     });
 });
 
-app.get("/ready", (req, res) => {
+app.get("/ready", async (req, res) => {
     const dbReady = mongoose.connection.readyState === 1;
+    const redisStatus = await pingRedis();
     res.status(dbReady ? 200 : 503).json({
         success: dbReady,
         status: dbReady ? "ready" : "not_ready",
         checks: {
-            mongodb: dbReady ? "connected" : "disconnected"
+            mongodb: dbReady ? "connected" : "disconnected",
+            redis: redisStatus
         }
     });
 });
@@ -77,6 +84,9 @@ app.use("/api/membership", joinRoutes);
 app.use("/api/register", RegisterRoutes);
 app.use("/api/membership/admin", adminMembershipRoutes);
 app.use("/api/bookmarks", bookmarkRoutes);
+app.use("/api/announcements", announcementRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/reports", reportRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
@@ -100,6 +110,8 @@ async function shutdown(signal) {
     if (httpServer) {
         await new Promise((resolve) => httpServer.close(resolve));
     }
+    await closeEmailQueue();
+    await closeRedisClient();
     if (mongoose.connection.readyState !== 0) {
         await mongoose.disconnect();
     }

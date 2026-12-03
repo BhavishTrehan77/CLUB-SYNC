@@ -3,6 +3,9 @@ const Club = require("../models/club.model");
 const User = require("../models/user.model");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model");
 const AppError = require("../utils/AppError");
+const { bumpNamespaceVersion, delKeys } = require("./cache.service");
+const { createNotificationSafe } = require("./notification.service");
+const { enqueueClubDecisionEmail } = require("../queue/EmailQueue");
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -30,6 +33,27 @@ const approveClub = async (clubId, adminId) => {
     club.rejectionReason = null;
     await club.save();
 
+    await Promise.all([
+        bumpNamespaceVersion("clubs"),
+        delKeys(`clubs:detail:id:${club._id}`, `clubs:detail:slug:${club.slug}`),
+        createNotificationSafe({
+            userId: club.createdBy,
+            type: "club",
+            title: `Club approved: ${club.name}`,
+            message: `${club.name} is now approved and live in the directory.`,
+            link: `/clubs/${club.slug}`
+        })
+    ]);
+
+    const creator = await User.findById(club.createdBy).select("email").lean();
+    if (creator?.email) {
+        enqueueClubDecisionEmail({
+            email: creator.email,
+            clubName: club.name,
+            decision: "approved"
+        });
+    }
+
     return club;
 };
 
@@ -53,6 +77,30 @@ const rejectClub = async (clubId, adminId, rejectionReason = "") => {
             ? rejectionReason.trim()
             : null;
     await club.save();
+
+    await Promise.all([
+        bumpNamespaceVersion("clubs"),
+        delKeys(`clubs:detail:id:${club._id}`, `clubs:detail:slug:${club.slug}`),
+        createNotificationSafe({
+            userId: club.createdBy,
+            type: "club",
+            title: `Club application update: ${club.name}`,
+            message: club.rejectionReason
+                ? `Your club application was declined: ${club.rejectionReason}`
+                : `Your club application for ${club.name} was declined.`,
+            link: "/clubs"
+        })
+    ]);
+
+    const creator = await User.findById(club.createdBy).select("email").lean();
+    if (creator?.email) {
+        enqueueClubDecisionEmail({
+            email: creator.email,
+            clubName: club.name,
+            decision: "rejected",
+            reason: club.rejectionReason || ""
+        });
+    }
 
     return club;
 };

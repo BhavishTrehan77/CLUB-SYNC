@@ -5,16 +5,12 @@ const User = require("../models/user.model");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model");
 const AppError = require("../utils/AppError");
 const sendPasswordResetEmail = require("./email.service");
+const { enqueueWelcomeEmail } = require("../queue/EmailQueue");
 
-const queueRegistrationEmail = (email) => {
-    try {
-        const emailQueue = require("../queue/EmailQueue");
-        emailQueue.add("send-mail", { email }).catch((error) => {
-            console.error("Registration email could not be queued:", error.message);
-        });
-    } catch (error) {
+const queueRegistrationEmail = (email, name) => {
+    enqueueWelcomeEmail(email, name).catch((error) => {
         console.error("Registration email could not be queued:", error.message);
-    }
+    });
 };
 
 const toSafeUser = (userDoc) => {
@@ -120,7 +116,7 @@ const RegisterUser = async (data) => {
         role: "student"
     });
 
-    queueRegistrationEmail(user.email);
+    queueRegistrationEmail(user.email, user.name);
 
     return createAuthSession(user, []);
 };
@@ -215,6 +211,30 @@ const LogoutUser = async (userId) => {
     return { message: "Logged out successfully." };
 };
 
+const UpdateInterests = async (userId, interests) => {
+    if (!Array.isArray(interests)) {
+        throw new AppError("interests must be an array of strings.", 400);
+    }
+    const cleanInterests = Array.from(
+        new Set(
+            interests
+                .filter((item) => typeof item === "string")
+                .map((item) => item.trim())
+                .filter(Boolean)
+        )
+    ).slice(0, 20);
+
+    const updated = await User.findByIdAndUpdate(
+        userId,
+        { $set: { interests: cleanInterests } },
+        { new: true }
+    );
+    if (!updated) {
+        throw new AppError("User not found.", 404);
+    }
+    return toSafeUser(updated);
+};
+
 // =====================================
 // 5. FORGOT PASSWORD
 // =====================================
@@ -303,6 +323,7 @@ module.exports = {
     RefreshSession,
     GetMe,
     LogoutUser,
+    UpdateInterests,
     forgot,
     reset
 };

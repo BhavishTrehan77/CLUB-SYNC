@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
+    "worker": "node worker/EmailWorker.js",
     "seed": "node seed/seed.js",
     "provision-admin": "node scripts/provisionSuperAdmin.js",
     "dev": "node server.js"

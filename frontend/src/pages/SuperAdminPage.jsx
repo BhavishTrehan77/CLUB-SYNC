@@ -130,9 +130,13 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleModeration = (id, status) => {
-    resolveModerationLocal(id, status);
-    addToast(`Moderation item marked ${status}`, "default");
+  const handleModeration = async (id, status) => {
+    try {
+      await resolveModerationLocal(id, status);
+      addToast(`Report marked ${status}`, "default");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to update report.", "default");
+    }
   };
 
   const handleAddCategory = (e) => {
@@ -491,7 +495,8 @@ export default function SuperAdminPage() {
                 >
                   <div>
                     <div className="text-xs font-semibold text-[var(--rose)] capitalize">
-                      {item.type.replace("_", " ")} · {item.submittedBy}
+                      {item.targetType || item.type || "report"} ·{" "}
+                      {item.reporterId?.name || item.submittedBy || "Student"}
                     </div>
                     <div className="font-display font-bold text-base text-[var(--ink-heading)]">
                       {item.title}

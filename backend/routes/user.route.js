@@ -6,6 +6,7 @@ const {
     refresh,
     me,
     logout,
+    updateMyInterests,
     forgetting,
     reseting
 } = require("../controllers/user.controller");
@@ -39,6 +40,7 @@ router.post("/Register", authLimiter, signup);
 router.post("/login", authLimiter, login);
 router.post("/refresh", authLimiter, refresh);
 router.get("/me", AuthMiddleware, me);
+router.patch("/me/interests", AuthMiddleware, updateMyInterests);
 router.post("/logout", AuthMiddleware, logout);
 router.post("/forgot", passwordResetLimiter, forgetting);
 router.post("/reset/:token", passwordResetLimiter, reseting);

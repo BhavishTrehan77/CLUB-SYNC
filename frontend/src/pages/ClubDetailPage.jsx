@@ -12,6 +12,7 @@ import {
   Award,
   Megaphone,
   Bookmark,
+  Flag,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import EventCard from "../components/sections/EventCard";
@@ -28,9 +29,11 @@ export default function ClubDetailPage() {
     announcements,
     memberships,
     savedClubs,
+    isAuthenticated,
     openJoinClubModal,
     leaveOrWithdrawClub,
     toggleSaveClub,
+    submitReport,
   } = useApp();
 
   const club = clubs.find((c) => c.slug === slug);
@@ -52,7 +55,7 @@ export default function ClubDetailPage() {
   const status = membership?.status; // "active" | "pending" | "rejected" | undefined
   const saved = savedClubs.some((s) => extractId(s.targetId || s.clubId) === club._id);
   const clubEvents = publishedEvents.filter((e) => extractId(e.clubId) === club._id);
-  const clubAnnouncements = announcements.filter((a) => a.clubId === club._id);
+  const clubAnnouncements = announcements.filter((a) => extractId(a.clubId) === club._id);
 
   return (
     <div>
@@ -188,6 +191,27 @@ export default function ClubDetailPage() {
                 >
                   <Globe className="w-4 h-4 text-[var(--accent-highlight)]" /> Website
                 </a>
+              )}
+
+              {isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const reason = window.prompt(
+                      "Describe outdated or inappropriate info (e.g., broken WhatsApp link):"
+                    );
+                    if (reason && reason.trim()) {
+                      submitReport({
+                        targetType: "club",
+                        targetId: club._id,
+                        reason: reason.trim(),
+                      });
+                    }
+                  }}
+                  className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink-muted)] hover:text-[var(--rose)] px-3 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Flag className="w-3.5 h-3.5" /> Report
+                </button>
               )}
             </div>
           </div>

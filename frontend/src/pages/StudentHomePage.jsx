@@ -143,14 +143,16 @@ export default function StudentHomePage() {
   // Activity feed combining announcements + upcoming workshops
   const activityFeed = useMemo(() => {
     const annItems = announcements.slice(0, 4).map((ann) => {
-      const club = approvedClubs.find((c) => c._id === ann.clubId);
+      const club =
+        (typeof ann.clubId === "object" && ann.clubId) ||
+        approvedClubs.find((c) => c._id === extractId(ann.clubId));
       return {
         id: ann._id,
         kind: ann.tag || "Update",
         title: ann.title,
         subtitle: ann.body,
-        clubName: club?.name || "SGT Club",
-        link: club ? `/clubs/${club.slug}` : "/clubs",
+        clubName: club?.name || "Campus Club",
+        link: club?.slug ? `/clubs/${club.slug}` : "/clubs",
         date: ann.createdAt,
       };
     });

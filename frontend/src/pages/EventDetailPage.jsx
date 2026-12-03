@@ -10,6 +10,7 @@ import {
   Download,
   Users,
   AlertCircle,
+  Flag,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import Footer from "../components/sections/Footer";
@@ -31,8 +32,10 @@ export default function EventDetailPage() {
     clubs,
     registrations,
     bookmarks,
+    isAuthenticated,
     toggleRegister,
     toggleBookmark,
+    submitReport,
     addToast,
   } = useApp();
 
@@ -229,6 +232,27 @@ export default function EventDetailPage() {
                 >
                   <Download className="w-4 h-4 text-[var(--accent-highlight)]" /> Add to Calendar
                 </button>
+
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const reason = window.prompt(
+                        "Report outdated or inappropriate event info:"
+                      );
+                      if (reason && reason.trim()) {
+                        submitReport({
+                          targetType: "event",
+                          targetId: event._id,
+                          reason: reason.trim(),
+                        });
+                      }
+                    }}
+                    className="editorial-btn bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--rose)] px-3.5 py-3.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Flag className="w-4 h-4" /> Report
+                  </button>
+                )}
               </div>
             </div>
           </div>
