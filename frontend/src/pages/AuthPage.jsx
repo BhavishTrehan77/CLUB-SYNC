@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CheckCircle2,
+  Hash,
   Lock,
   Mail,
   ShieldCheck,
@@ -17,6 +18,7 @@ export default function AuthPage() {
   const [mode, setMode] = useState("signup");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [registrationNumber, setRegistrationNumber] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -24,13 +26,38 @@ export default function AuthPage() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
+
+    const cleanRegNo = registrationNumber.trim();
+    if (mode === "signup" && !/^\d{9}$/.test(cleanRegNo)) {
+      setError("Please enter your 9-digit college registration number.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
+      const rawSession =
+        mode === "signup"
+          ? await api.registerAccount({
+              name,
+              email,
+              password,
+              registrationNumber: cleanRegNo,
+            })
+          : await api.loginAccount({
+              email,
+              password,
+            });
       const session =
         mode === "signup"
-          ? await api.registerAccount({ name, email, password })
-          : await api.loginAccount({ email, password });
+          ? {
+              ...rawSession,
+              user: {
+                ...rawSession.user,
+                registrationNumber: rawSession.user?.registrationNumber || cleanRegNo,
+              },
+            }
+          : rawSession;
       const user = establishSession(session);
 
       addToast(`Welcome to ClubSync, ${user.name.split(" ")[0]}!`, "lime");
@@ -78,7 +105,7 @@ export default function AuthPage() {
 
           <p className="text-sm text-[var(--ink-muted)] mb-6">
             {mode === "signup"
-              ? "Sign up with your email to join the ClubSync campus community."
+              ? "Sign up with your email and 9-digit college registration number to join ClubSync."
               : "Log in with the email and password linked to your ClubSync account."}
           </p>
 
@@ -122,6 +149,34 @@ export default function AuthPage() {
                 />
               </div>
             </div>
+
+            {mode === "signup" && (
+              <div>
+                <label htmlFor="auth-regno" className="block text-xs font-semibold mb-1.5 text-[var(--ink)]">
+                  College Registration Number (9 digits)
+                </label>
+                <div className="relative">
+                  <Hash className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
+                  <input
+                    id="auth-regno"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    maxLength={9}
+                    pattern="\d{9}"
+                    value={registrationNumber}
+                    onChange={(event) =>
+                      setRegistrationNumber(event.target.value.replace(/\D/g, "").slice(0, 9))
+                    }
+                    placeholder="e.g. 241302089"
+                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] pl-9 pr-3 py-2.5 text-sm text-[var(--ink)] tracking-wide focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+                <p className="mt-1.5 text-xs text-[var(--ink-muted)]">
+                  Enter your 9-digit SGT University registration number.
+                </p>
+              </div>
+            )}
 
             <div>
               <label htmlFor="auth-password" className="block text-xs font-semibold mb-1.5 text-[var(--ink)]">

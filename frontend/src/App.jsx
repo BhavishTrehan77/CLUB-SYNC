@@ -84,6 +84,7 @@ function AppShell() {
                 <Route path="/events" element={<EventsListPage />} />
                 <Route path="/events/:slug" element={<EventDetailPage />} />
                 <Route path="/my-space" element={<MySpacePage />} />
+                <Route path="/profile" element={<MySpacePage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/ai" element={<AiScoutPage />} />
                 <Route path="/club-admin" element={<ClubAdminPage />} />

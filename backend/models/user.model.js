@@ -19,6 +19,13 @@ const UserSchema=new mongoose.Schema({
         type:String,
         required:true
     },
+    registrationNumber:{
+        type:String,
+        trim:true,
+        match:[/^\d{9}$/,"Registration number must be exactly 9 digits."],
+        unique:true,
+        sparse:true
+    },
     role:{
         type:String,
         enum:["student","club_admin","super_admin"],

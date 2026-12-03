@@ -34,7 +34,9 @@ export default function Navbar({ onOpenMobileNav }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [bellOpen, setBellOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const bellRef = useRef(null);
+  const profileRef = useRef(null);
 
   const isPublicPage =
     location.pathname === "/" ||
@@ -46,6 +48,9 @@ export default function Navbar({ onOpenMobileNav }) {
     const close = (e) => {
       if (bellRef.current && !bellRef.current.contains(e.target)) {
         setBellOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target)) {
+        setProfileOpen(false);
       }
     };
     document.addEventListener("mousedown", close);
@@ -242,14 +247,86 @@ export default function Navbar({ onOpenMobileNav }) {
             )}
           </button>
 
-          {/* Profile Avatar / Quick Auth */}
-          <Link
-            to="/my-space"
-            title={`${user.name} — Open My Space`}
-            className="w-9 h-9 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-bold flex items-center justify-center border border-[var(--border-strong)] hover:scale-105 transition-transform shadow-xs"
-          >
-            {user.avatarInitials || <User className="w-4 h-4" />}
-          </Link>
+          {/* Profile Pill + Popover */}
+          <div className="relative" ref={profileRef}>
+            <button
+              type="button"
+              onClick={() => setProfileOpen((o) => !o)}
+              aria-label="Open student profile"
+              aria-expanded={profileOpen}
+              className="flex items-center gap-2 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] hover:border-[var(--accent)] pl-1 pr-3 py-1 transition-colors shadow-xs cursor-pointer"
+            >
+              <span className="w-7 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-[11px] font-bold flex items-center justify-center shrink-0">
+                {user.avatarInitials || <User className="w-3.5 h-3.5" />}
+              </span>
+              <span className="hidden sm:flex flex-col text-left leading-tight">
+                <span className="text-[11.5px] font-bold text-[var(--ink)] max-w-[110px] truncate">
+                  {user.name.split(" ")[0]}
+                </span>
+                <span className="text-[10px] font-medium text-[var(--ink-muted)]">
+                  {user.registrationNumber || user.rollNo || "Profile"}
+                </span>
+              </span>
+            </button>
+
+            {profileOpen && (
+              <div className="absolute right-0 mt-2.5 w-72 editorial-card z-50 p-4 space-y-3">
+                <div className="flex items-center gap-3 pb-3 border-b border-[var(--border)]">
+                  <div className="w-10 h-10 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-bold flex items-center justify-center shrink-0">
+                    {user.avatarInitials || "SG"}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-sm text-[var(--ink-heading)] truncate">
+                      {user.name}
+                    </div>
+                    <div className="text-[11px] text-[var(--ink-muted)] truncate">
+                      {user.email}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2.5 space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                    College Registration No.
+                  </div>
+                  <div className="font-display font-bold text-sm text-[var(--ink-heading)] tracking-wide">
+                    {user.registrationNumber || user.rollNo || "Not linked"}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <Link
+                    to="/my-space"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex-1 text-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] py-2 text-xs font-semibold hover:opacity-95 transition-opacity"
+                  >
+                    View Profile
+                  </Link>
+                  {isAuthenticated ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        logout();
+                        navigate("/auth");
+                      }}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:text-[var(--rose)] cursor-pointer"
+                    >
+                      Sign out
+                    </button>
+                  ) : (
+                    <Link
+                      to="/auth"
+                      onClick={() => setProfileOpen(false)}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)]"
+                    >
+                      Sign in
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
           {isAuthenticated && (
             <button
