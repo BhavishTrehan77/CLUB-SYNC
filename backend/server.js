@@ -6,8 +6,8 @@ const clubRoutes = require("./routes/club.route");
 const adminRoutes=require('../backend/routes/admin.route')
 const eventRoutes=require('../backend/routes/event.route')
 const joinRoutes = require("../backend/routes/membership.route")
-
 const RegisterRoutes=require('../backend/routes/registration.route')
+const adminMembershipRoutes = require("./routes/admin.membership.route.js");
 
 const app=express()
 app.use(express.json())
@@ -30,31 +30,10 @@ app.use("/api/events",eventRoutes)
 app.use("/api/clubs", clubRoutes);
 app.use("/api/membership" , joinRoutes);
 app.use("/api/register",RegisterRoutes)
+app.use("/api/membership/admin", adminMembershipRoutes);
 
 
 
-app.use((error, req, res, next) => {
-    if (res.headersSent) {
-        return next(error);
-    }
 
-    const statusCode = error.code === 11000
-        ? 409
-        : error.statusCode || error.status || (
-            error.name === "ValidationError" ? 400 : 500
-        );
-    const message = error.code === 11000
-        ? "An account with this email already exists."
-        : statusCode >= 500
-            ? "An unexpected server error occurred."
-            : error.message;
-
-    console.error("Request error:", error.message);
-
-    return res.status(statusCode).json({
-        success: false,
-        message
-    });
-});
 
 app.listen(3000)

@@ -12,16 +12,30 @@ const membershipSchema = new mongoose.Schema(
             ref: "Club",
             required: true
         },
+        requestedRole: {
+    type: String,
+    enum: ["member", "manager", "president"],
+    default: "member"
+},
         role: {
             type: String,
             enum: ["member", "manager", "president"],
-            default: "member"
+            default: null
         },
         status: {
             type: String,
             enum: ["active", "pending", "rejected"],
-            default: "active"
+            default: "pending"
         },
+        reviewedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null
+},
+reviewedAt: {
+    type: Date,
+    default: null
+},
         joinedAt: {
             type: Date,
             default: Date.now
@@ -35,7 +49,16 @@ membershipSchema.index(
     { userId: 1, clubId: 1 },
     { unique: true }
 );
-
+membershipSchema.index(
+    { clubId: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            role: "president",
+            status: "active"
+        }
+    }
+);
 membershipSchema.index({ clubId: 1, status: 1 });
 
 const Membership = mongoose.model("Membership", membershipSchema);

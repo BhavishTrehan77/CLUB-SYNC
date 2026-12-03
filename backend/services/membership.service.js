@@ -1,8 +1,11 @@
 const Club = require("../models/club.model.js");
 const Membership = require("../models/membership.model.js");
 
-const joinClub = async (clubId, userId) => {
-
+const joinClub = async (clubId, userId , requestedRole) => {
+       const allowedRoles = ["member", "manager", "president"];
+       if (!allowedRoles.includes(requestedRole)) {
+        throw new Error("INVALID_REQUESTED_ROLE");
+    }
     // 1. Check whether the club exists and is approved
     const club = await Club.findOne({
         _id: clubId,
@@ -27,7 +30,8 @@ const joinClub = async (clubId, userId) => {
     const membership = await Membership.create({
         userId,
         clubId,
-        role: "member",
+        requestedRole,
+        role: null,
         status: "pending"
     });
 
@@ -65,4 +69,82 @@ const leaveClub = async (clubId, userId) => {
 };
 
 
-module.exports = { joinClub  , getMyClubs , leaveClub};
+const getAllPendingRequests = async () => {
+    const requests = await Membership.find({
+        status: "pending"
+    })
+        .populate("userId", "name email profilePicture")
+        .populate("clubId", "name logo category")
+        .sort({ createdAt: -1 });
+
+    return requests;
+};
+
+
+
+const approveMembershipRequest = async (membershipId, adminId) => {
+    const application = await Membership.findOne({
+        _id: membershipId,
+        status: "pending"
+    });
+
+    if (!application) {
+        throw new Error("REQUEST_NOT_FOUND");
+    }
+
+    const approvedMembership = await Membership.findOneAndUpdate(
+        {
+            _id: membershipId,
+            status: "pending"
+        },
+        {
+            $set: {
+                role: application.requestedRole,
+                status: "active",
+                reviewedBy: adminId,
+                reviewedAt: new Date()
+            }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    );
+
+    if (!approvedMembership) {
+        throw new Error("REQUEST_ALREADY_PROCESSED");
+    }
+
+    return approvedMembership;
+};
+
+
+const rejectMembershipRequest = async (membershipId, adminId) => {
+    const membership = await Membership.findOneAndUpdate(
+        {
+            _id: membershipId,
+            status: "pending"
+        },
+        {
+            $set: {
+                role: null,
+                status: "rejected",
+                reviewedBy: adminId,
+                reviewedAt: new Date()
+            }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    );
+
+    if (!membership) {
+        throw new Error("REQUEST_NOT_FOUND_OR_PROCESSED");
+    }
+
+    return membership;
+};
+
+
+module.exports = { joinClub  , getMyClubs , leaveClub , getAllPendingRequests , approveMembershipRequest , rejectMembershipRequest};
