@@ -30,7 +30,7 @@ export default function MySpacePage() {
     notifications,
     unreadCount,
     toggleRegister,
-    toggleFollowClub,
+    leaveOrWithdrawClub,
     toggleBookmark,
     toggleSaveClub,
     markNotificationRead,
@@ -45,6 +45,16 @@ export default function MySpacePage() {
   const joinedClubs = useMemo(() => {
     const ids = memberships.filter((m) => m.status === "active").map((m) => m.clubId);
     return approvedClubs.filter((c) => ids.includes(c._id));
+  }, [approvedClubs, memberships]);
+
+  const pendingClubsList = useMemo(() => {
+    return memberships
+      .filter((m) => m.status === "pending")
+      .map((m) => ({
+        membership: m,
+        club: approvedClubs.find((c) => c._id === m.clubId),
+      }))
+      .filter((item) => item.club);
   }, [approvedClubs, memberships]);
 
   const registeredEvents = useMemo(() => {
@@ -292,64 +302,123 @@ export default function MySpacePage() {
           </section>
         )}
 
-        {/* TAB: JOINED CLUBS */}
+        {/* TAB: JOINED CLUBS & PENDING REQUESTS */}
         {tab === "clubs" && (
-          <section className="space-y-4">
-            {joinedClubs.length === 0 ? (
-              <EmptyState
-                title="You haven't joined any clubs yet"
-                description="Explore SGT societies and follow the ones that match your passions."
-                actionLabel="Browse Clubs"
-                onAction={() => (window.location.href = "/clubs")}
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {joinedClubs.map((club) => (
-                  <div
-                    key={club._id}
-                    className="editorial-card p-5 flex flex-col justify-between gap-4"
-                  >
-                    <div className="flex items-start gap-3">
-                      <img
-                        src={club.coverImage}
-                        alt={club.name}
-                        className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <span className="text-[11px] font-semibold text-[var(--accent-highlight)]">
-                          {club.category}
-                        </span>
-                        <Link
-                          to={`/clubs/${club.slug}`}
-                          className="font-display font-bold text-base text-[var(--ink-heading)] hover:underline block truncate"
-                        >
-                          {club.name}
-                        </Link>
-                        <div className="text-xs text-[var(--ink-muted)] truncate">
-                          {club.meetingSpot}
+          <section className="space-y-8">
+            {pendingClubsList.length > 0 && (
+              <div className="space-y-3">
+                <h2 className="font-display text-lg font-bold text-[var(--ink-heading)]">
+                  Pending Club Admin Approval ({pendingClubsList.length})
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {pendingClubsList.map(({ membership, club }) => (
+                    <div
+                      key={membership._id}
+                      className="editorial-card p-5 flex flex-col justify-between gap-4 border-[var(--amber)]/35"
+                    >
+                      <div className="flex items-start gap-3">
+                        <img
+                          src={club.coverImage}
+                          alt={club.name}
+                          className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--amber-soft)] text-[var(--amber-ink)] px-2.5 py-0.5 text-[10.5px] font-semibold mb-1">
+                            Pending · {membership.requestedRole || "member"}
+                          </span>
+                          <Link
+                            to={`/clubs/${club.slug}`}
+                            className="font-display font-bold text-base text-[var(--ink-heading)] hover:underline block truncate"
+                          >
+                            {club.name}
+                          </Link>
+                          <div className="text-xs text-[var(--ink-muted)] truncate">
+                            Reg. No: {membership.registrationNumber || user.registrationNumber || "N/A"}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center justify-between pt-3 border-t border-[var(--border)]">
-                      <Link
-                        to={`/clubs/${club.slug}`}
-                        className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline flex items-center gap-1"
-                      >
-                        Open Club <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => toggleFollowClub(club._id)}
-                        className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                      >
-                        Leave
-                      </button>
+                      <div className="flex items-center justify-between pt-3 border-t border-[var(--border)]">
+                        <Link
+                          to={`/clubs/${club.slug}`}
+                          className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline flex items-center gap-1"
+                        >
+                          View Club <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => leaveOrWithdrawClub(club._id)}
+                          className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                        >
+                          Withdraw
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
+
+            <div className="space-y-3">
+              <h2 className="font-display text-lg font-bold text-[var(--ink-heading)]">
+                Active Memberships ({joinedClubs.length})
+              </h2>
+              {joinedClubs.length === 0 ? (
+                <EmptyState
+                  title="No approved club memberships yet"
+                  description="Explore SGT societies and submit a membership form to get approved by a Club Admin."
+                  actionLabel="Browse Clubs"
+                  onAction={() => (window.location.href = "/clubs")}
+                />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {joinedClubs.map((club) => (
+                    <div
+                      key={club._id}
+                      className="editorial-card p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3">
+                        <img
+                          src={club.coverImage}
+                          alt={club.name}
+                          className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-semibold text-[var(--accent-highlight)]">
+                            {club.specialty || club.category}
+                          </span>
+                          <Link
+                            to={`/clubs/${club.slug}`}
+                            className="font-display font-bold text-base text-[var(--ink-heading)] hover:underline block truncate"
+                          >
+                            {club.name}
+                          </Link>
+                          <div className="text-xs text-[var(--ink-muted)] truncate">
+                            {club.meetingSpot}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-[var(--border)]">
+                        <Link
+                          to={`/clubs/${club.slug}`}
+                          className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline flex items-center gap-1"
+                        >
+                          Open Club <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => leaveOrWithdrawClub(club._id)}
+                          className="editorial-btn bg-[var(--surface-soft)] text-[var(--ink)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                        >
+                          Leave
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </section>
         )}
 

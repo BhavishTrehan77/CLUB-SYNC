@@ -27,7 +27,8 @@ export default function ClubDetailPage() {
     announcements,
     memberships,
     savedClubs,
-    toggleFollowClub,
+    openJoinClubModal,
+    leaveOrWithdrawClub,
     toggleSaveClub,
   } = useApp();
 
@@ -46,7 +47,8 @@ export default function ClubDetailPage() {
     );
   }
 
-  const following = memberships.some((m) => m.clubId === club._id);
+  const membership = memberships.find((m) => m.clubId === club._id);
+  const status = membership?.status; // "active" | "pending" | "rejected" | undefined
   const saved = savedClubs.some((s) => s.clubId === club._id);
   const clubEvents = publishedEvents.filter((e) => e.clubId === club._id);
   const clubAnnouncements = announcements.filter((a) => a.clubId === club._id);
@@ -124,15 +126,34 @@ export default function ClubDetailPage() {
 
               <button
                 type="button"
-                onClick={() => toggleFollowClub(club._id)}
+                onClick={() => {
+                  if (status === "active" || status === "pending") {
+                    leaveOrWithdrawClub(club._id);
+                  } else {
+                    openJoinClubModal(club);
+                  }
+                }}
                 className={`editorial-btn px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                  following
+                  status === "active"
                     ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
+                    : status === "pending"
+                    ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
                     : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)]"
                 }`}
               >
-                {following ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                {following ? "Joined Club" : "Join / Follow Club"}
+                {status === "active" ? (
+                  <>
+                    <Check className="w-4 h-4" /> Joined Club
+                  </>
+                ) : status === "pending" ? (
+                  <>
+                    <Clock className="w-4 h-4" /> Pending Approval (Withdraw)
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-4 h-4" /> Join / Follow Club
+                  </>
+                )}
               </button>
 
               {club.whatsappLink && (

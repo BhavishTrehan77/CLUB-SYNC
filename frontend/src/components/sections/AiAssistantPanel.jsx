@@ -36,7 +36,13 @@ export default function AiAssistantPanel({
   initialQuery = "",
   compact = false,
 }) {
-  const { memberships, registrations, toggleFollowClub, toggleRegister } = useApp();
+  const {
+    memberships,
+    registrations,
+    openJoinClubModal,
+    leaveOrWithdrawClub,
+    toggleRegister,
+  } = useApp();
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [messages, setMessages] = useState([
@@ -140,7 +146,8 @@ export default function AiAssistantPanel({
                   </div>
                   <div className={`grid gap-2 ${compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
                     {m.clubs.map((club) => {
-                      const joined = memberships.some((mem) => mem.clubId === club._id);
+                      const mem = memberships.find((item) => item.clubId === club._id);
+                      const status = mem?.status;
                       return (
                         <div
                           key={club._id}
@@ -159,15 +166,31 @@ export default function AiAssistantPanel({
                           </div>
                           <button
                             type="button"
-                            onClick={() => toggleFollowClub(club._id)}
+                            onClick={() => {
+                              if (status === "active" || status === "pending") {
+                                leaveOrWithdrawClub(club._id);
+                              } else {
+                                openJoinClubModal(club);
+                              }
+                            }}
                             className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-                              joined
+                              status === "active"
                                 ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
+                                : status === "pending"
+                                ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
                                 : "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
                             }`}
                           >
-                            {joined ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                            {joined ? "Joined" : "Join"}
+                            {status === "active" ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Plus className="w-3 h-3" />
+                            )}
+                            {status === "active"
+                              ? "Joined"
+                              : status === "pending"
+                              ? "Pending"
+                              : "Join"}
                           </button>
                         </div>
                       );

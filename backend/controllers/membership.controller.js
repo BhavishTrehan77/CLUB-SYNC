@@ -4,7 +4,18 @@ const { joinClub  , getMyClubs , leaveClub , getAllPendingRequests , approveMemb
 const joinClubController = async (req, res) => {
     try {
         const { clubId } = req.params;
-        const { requestedRole } = req.body;
+        const {
+            requestedRole,
+            applicantName,
+            applicantEmail,
+            registrationNumber,
+            department,
+            year,
+            phone,
+            preferredWing,
+            motivation,
+            portfolioUrl
+        } = req.body || {};
         const userId = req.user.id;
 
         // Validate club ID
@@ -23,15 +34,32 @@ const joinClubController = async (req, res) => {
             });
         }
 
-        const membership = await joinClub(clubId, userId , requestedRole);
+        const membership = await joinClub(clubId, userId, requestedRole, {
+            applicantName,
+            applicantEmail,
+            registrationNumber,
+            department,
+            year,
+            phone,
+            preferredWing,
+            motivation,
+            portfolioUrl
+        });
 
         return res.status(201).json({
             success: true,
-            message: "Club membership request submitted successfully",
+            message: "Club membership request submitted for Club Admin approval",
             membership
         });
 
     } catch (error) {
+        if (error.message === "INVALID_APPLICATION_DATA") {
+            return res.status(400).json({
+                success: false,
+                message: "Name, email, and a valid 9-digit college registration number are required"
+            });
+        }
+
         if (error.message === "INVALID_REQUESTED_ROLE") {
     return res.status(400).json({
         success: false,

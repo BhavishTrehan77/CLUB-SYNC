@@ -7,6 +7,7 @@ import Navbar from "./components/sections/Navbar";
 import Sidebar from "./components/sections/Sidebar";
 import DemoRoleSwitcher from "./components/sections/DemoRoleSwitcher";
 import AiAssistantWidget from "./components/sections/AiAssistantWidget";
+import JoinClubModal from "./components/sections/JoinClubModal";
 import CustomCursor from "./components/ui/CustomCursor";
 import { ToastStack, ConfettiBurst } from "./components/ui/ToastStack";
 import PageTransition from "./components/ui/PageTransition";
@@ -98,6 +99,7 @@ function AppShell() {
 
       {!isAuthenticated && <DemoRoleSwitcher />}
       <AiAssistantWidget />
+      <JoinClubModal />
     </div>
   );
 }
