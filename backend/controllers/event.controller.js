@@ -1,5 +1,5 @@
 const { Getevent, GetEventById, GetMyEvent, CreateEvent, UpdateEvent, DeleteEvent } = require("../services/event.service")
-
+const Event=require('../models/event.model')
 const getEventsController=async(req,resp)=>{
     try{
     const data=await Getevent()
@@ -63,7 +63,20 @@ const createEventController=async(req,resp)=>{
 
 const updateEventController=async(req,resp)=>{
     try{
-        const ans=await UpdateEvent(req.params.eventId,req.body)
+       const event=await Event.findById(req.params.eventId)
+       if (!event) {
+    return resp.status(404).json({
+        success: false,
+        message: "event not found"
+    })
+}
+        if(req.user.role!=="super_admin" && event.createdBy.toString()!==req.user.id.toString()){
+            return resp.json({
+                success:false,
+                message:"you are not authorized to update this event"
+            })
+        }
+         const ans=await UpdateEvent(req.params.eventId,req.body)
         resp.json({
             success:true,
             data:ans
@@ -79,6 +92,19 @@ const updateEventController=async(req,resp)=>{
 
 const deleteEventController=async(req,resp)=>{
     try{
+        const event=await Event.findById(req.params.eventId)
+        if (!event) {
+    return resp.status(404).json({
+        success: false,
+        message: "event not found"
+    })
+}
+        if(req.user.role!=="super_admin" && event.createdBy.toString()!==req.user.id.toString()){
+            return resp.json({
+                success:false,
+               message:"you are not authorized to delete this event"
+            })
+        }
         const ans=await DeleteEvent(req.params.eventId)
         resp.json({
             success:true,

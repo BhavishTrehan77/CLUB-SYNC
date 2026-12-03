@@ -32,7 +32,8 @@ const UpdateEvent=async(eventId,data)=>{
     if(!event){
         throw new Error("event not found")
     }
-    const response=await Event.findByIdAndUpdate(eventId,data)
+    
+    const response=await Event.findByIdAndUpdate(eventId,data, { new: true, runValidators: true })
     return response
 }
 
