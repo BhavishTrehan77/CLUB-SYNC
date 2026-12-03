@@ -121,10 +121,10 @@ export default function Navbar({ onOpenMobileNav }) {
             </button>
 
             <Link
-              to="/auth"
+              to="/auth?mode=login"
               className="editorial-btn bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5"
             >
-              <LogIn className="w-3.5 h-3.5" /> Join / Sign In
+              <LogIn className="w-3.5 h-3.5" /> Sign In
             </Link>
           </div>
         </div>
@@ -316,7 +316,7 @@ export default function Navbar({ onOpenMobileNav }) {
                     </button>
                   ) : (
                     <Link
-                      to="/auth"
+                      to="/auth?mode=login"
                       onClick={() => setProfileOpen(false)}
                       className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink)]"
                     >

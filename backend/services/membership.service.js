@@ -172,9 +172,13 @@ const leaveClub = async (clubId, userId) => {
             { _id: clubId, followersCount: { $gt: 0 } },
             { $inc: { followersCount: -1 } }
         );
+        const club = await Club.findById(clubId).select("slug").lean();
         await Promise.all([
             bumpNamespaceVersion("clubs"),
-            delKeys(`clubs:detail:id:${clubId}`)
+            delKeys(
+                `clubs:detail:id:${clubId}`,
+                club?.slug ? `clubs:detail:slug:${club.slug}` : null
+            )
         ]);
     }
 
@@ -292,7 +296,7 @@ const approveMembershipRequest = async (membershipId, actorUser) => {
             }
         },
         {
-            new: true,
+            returnDocument: "after",
             runValidators: true
         }
     );
@@ -364,7 +368,7 @@ const rejectMembershipRequest = async (membershipId, actorUser) => {
             }
         },
         {
-            new: true,
+            returnDocument: "after",
             runValidators: true
         }
     );

@@ -167,6 +167,7 @@ const listUsers = async ({ search = "", role = "", page = 1, limit = 20 } = {}) 
 
     const items = users.map((user) => ({
         ...user,
+        role: user.role || "student",
         managedClubs: assignmentMap.get(user._id.toString()) || []
     }));
 
@@ -271,7 +272,7 @@ const assignClubAdmin = async ({ clubId, userId, assignedBy, autoPromote = false
         throw new AppError("Super admins already have access to all clubs.", 400);
     }
 
-    if (user.role === "student") {
+    if (!user.role || user.role === "student") {
         if (!autoPromote) {
             throw new AppError(
                 "User must be promoted to club_admin before being assigned to a club.",
@@ -324,7 +325,7 @@ const removeClubAdmin = async ({ clubId, userId, revokedBy, demoteIfNoClubs = fa
                 revokedAt: new Date()
             }
         },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!assignment) {

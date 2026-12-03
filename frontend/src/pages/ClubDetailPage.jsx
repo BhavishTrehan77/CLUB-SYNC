@@ -18,7 +18,9 @@ import { useApp } from "../context/AppContext";
 import EventCard from "../components/sections/EventCard";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ClubLogo } from "../components/ui/ClubMedia";
 import { extractId, formatEventDate } from "../lib/dateUtils";
+import { getClubCoverUrl } from "../lib/media";
 
 export default function ClubDetailPage() {
   const { slug } = useParams();
@@ -71,16 +73,17 @@ export default function ClubDetailPage() {
         <div className="editorial-card overflow-hidden mb-8">
           <div className="relative h-56 sm:h-72 border-b border-[var(--border)] bg-[var(--surface-alt)]">
             <img
-              src={club.coverImage}
+              src={getClubCoverUrl(club.coverImage)}
               alt={club.name}
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
             <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-end justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/30 bg-[var(--surface)] text-[var(--ink-heading)] font-display font-extrabold text-2xl flex items-center justify-center shrink-0 shadow-md">
-                  {club.logo}
-                </div>
+                <ClubLogo
+                  club={club}
+                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border border-white/30 bg-[var(--surface)] text-[var(--ink-heading)] font-display font-extrabold text-2xl flex items-center justify-center shrink-0 shadow-md"
+                />
                 <div className="text-white">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className="rounded-full bg-white/95 text-[#261319] px-2.5 py-0.5 text-[11px] font-semibold">
@@ -245,27 +248,57 @@ export default function ClubDetailPage() {
             </div>
 
             <div className="editorial-card p-6">
-              <h2 className="font-display text-lg font-bold text-[var(--ink-heading)] mb-4">
-                Core Team
-              </h2>
-              <div className="space-y-3">
-                {club.coreTeam?.map((member, i) => (
-                  <div
-                    key={i}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-3 flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="font-semibold text-sm text-[var(--ink)]">
-                        {member.name}
-                      </div>
-                      <div className="text-xs text-[var(--ink-muted)]">{member.batch}</div>
+              {(() => {
+                const manualTeam = Array.isArray(club.coreTeam) ? club.coreTeam : [];
+                const approvedList = Array.isArray(club.approvedMembers) ? club.approvedMembers : [];
+                const seenNames = new Set(
+                  manualTeam.map((m) => `${(m.name || "").toLowerCase()}:${(m.role || "").toLowerCase()}`)
+                );
+                const mergedMembers = [
+                  ...manualTeam,
+                  ...approvedList.filter(
+                    (m) => !seenNames.has(`${(m.name || "").toLowerCase()}:${(m.role || "").toLowerCase()}`)
+                  ),
+                ];
+                return (
+                  <>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <h2 className="font-display text-lg font-bold text-[var(--ink-heading)]">
+                        Core &amp; Approved Members
+                      </h2>
+                      <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                        {mergedMembers.length}
+                      </span>
                     </div>
-                    <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold shrink-0">
-                      {member.role}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                    {mergedMembers.length === 0 ? (
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        No approved members listed yet. Apply to join this club to appear here once approved.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {mergedMembers.map((member, i) => (
+                          <div
+                            key={member._id || i}
+                            className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-3 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold text-sm text-[var(--ink)] truncate">
+                                {member.name}
+                              </div>
+                              <div className="text-xs text-[var(--ink-muted)] truncate">
+                                {member.batch || "Active Member"}
+                              </div>
+                            </div>
+                            <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold capitalize shrink-0">
+                              {member.role || "member"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {club.pastEventsSummary?.length > 0 && (

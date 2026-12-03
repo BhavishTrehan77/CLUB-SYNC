@@ -23,6 +23,7 @@ import {
   downloadEventIcs,
 } from "../lib/dateUtils";
 import { getEventTypePillStyle } from "../lib/tagStyles";
+import { resolveMediaUrl } from "../lib/media";
 
 export default function EventDetailPage() {
   const { slug } = useParams();
@@ -83,7 +84,7 @@ export default function EventDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 editorial-card overflow-hidden">
             <img
-              src={event.poster}
+              src={resolveMediaUrl(event.poster)}
               alt={event.title}
               className="w-full aspect-[4/5] object-cover border-b border-[var(--border)]"
             />

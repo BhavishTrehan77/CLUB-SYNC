@@ -18,6 +18,8 @@ import { useApp } from "../context/AppContext";
 import { api } from "../lib/api";
 import CountUp from "../components/ui/CountUp";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ClubLogo } from "../components/ui/ClubMedia";
+import { getClubCoverUrl } from "../lib/media";
 
 export default function SuperAdminPage() {
   const {
@@ -30,6 +32,7 @@ export default function SuperAdminPage() {
     deleteCategoryLocal,
     resolveModerationLocal,
     refreshData,
+    syncVersion,
     addToast,
   } = useApp();
 
@@ -39,6 +42,7 @@ export default function SuperAdminPage() {
 
   // User & Club-Admin Assignment state
   const [userSearch, setUserSearch] = useState("");
+  const [debouncedUserSearch, setDebouncedUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [usersList, setUsersList] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -48,11 +52,18 @@ export default function SuperAdminPage() {
   const [newCat, setNewCat] = useState("");
   const [newCatColor, setNewCatColor] = useState("#EFE3DC");
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedUserSearch(userSearch.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [userSearch]);
+
   const loadGovernanceData = useCallback(async () => {
     setLoadingAdminData(true);
     try {
       const [usersRes, assignRes] = await Promise.all([
-        api.getAdminUsers({ search: userSearch.trim(), role: roleFilter, limit: 30 }),
+        api.getAdminUsers({ search: debouncedUserSearch, role: roleFilter, limit: 30 }),
         api.getAdminAssignments(),
       ]);
       setUsersList(usersRes?.users || []);
@@ -62,13 +73,13 @@ export default function SuperAdminPage() {
     } finally {
       setLoadingAdminData(false);
     }
-  }, [userSearch, roleFilter, addToast]);
+  }, [debouncedUserSearch, roleFilter, addToast]);
 
   useEffect(() => {
     if (tab === "admins") {
       loadGovernanceData();
     }
-  }, [tab, loadGovernanceData]);
+  }, [tab, loadGovernanceData, syncVersion]);
 
   const handleReviewClub = async (clubId, decision) => {
     setReviewingClubId(clubId);
@@ -252,6 +263,17 @@ export default function SuperAdminPage() {
                     className="editorial-card p-5 bg-[var(--surface)]"
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      <div className="w-full lg:w-44 h-28 rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface-alt)] relative shrink-0">
+                        <img
+                          src={getClubCoverUrl(club.coverImage)}
+                          alt={club.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <ClubLogo
+                          club={club}
+                          className="absolute bottom-2 left-2 w-9 h-9 rounded-lg border border-white/40 bg-[var(--surface)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center shadow"
+                        />
+                      </div>
                       <div className="space-y-2 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
@@ -359,7 +381,9 @@ export default function SuperAdminPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {usersList.map((u) => (
+                {usersList.map((u) => {
+                  const role = u.role || "student";
+                  return (
                   <div
                     key={u._id}
                     className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-4 flex flex-col gap-3"
@@ -375,14 +399,15 @@ export default function SuperAdminPage() {
                         </div>
                       </div>
                       <span className="rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-semibold capitalize text-[var(--ink)]">
-                        {u.role.replace("_", " ")}
+                        {role.replace("_", " ")}
                       </span>
                     </div>
 
-                    {u.role !== "super_admin" && (
+                    {role !== "super_admin" && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
                         <div className="flex items-center gap-2">
                           <select
+                            disabled={approvedClubs.length === 0}
                             value={selectedClubByUser[u._id] || approvedClubs[0]?._id || ""}
                             onChange={(e) =>
                               setSelectedClubByUser((prev) => ({
@@ -390,25 +415,30 @@ export default function SuperAdminPage() {
                                 [u._id]: e.target.value,
                               }))
                             }
-                            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
+                            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--ink)] disabled:opacity-50"
                           >
-                            {approvedClubs.map((c) => (
-                              <option key={c._id} value={c._id}>
-                                {c.name}
-                              </option>
-                            ))}
+                            {approvedClubs.length === 0 ? (
+                              <option value="">No approved clubs yet</option>
+                            ) : (
+                              approvedClubs.map((c) => (
+                                <option key={c._id} value={c._id}>
+                                  {c.name}
+                                </option>
+                              ))
+                            )}
                           </select>
                           <button
                             type="button"
-                            onClick={() => handleAssignClub(u._id, u.role)}
-                            className="editorial-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                            disabled={approvedClubs.length === 0}
+                            onClick={() => handleAssignClub(u._id, role)}
+                            className="editorial-btn bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <UserPlus className="w-3.5 h-3.5" />
-                            {u.role === "student" ? "Promote & Assign" : "Assign Club"}
+                            {role === "student" ? "Promote & Assign" : "Assign Club"}
                           </button>
                         </div>
 
-                        {u.role === "student" ? (
+                        {role === "student" ? (
                           <button
                             type="button"
                             onClick={() => handleRoleChange(u._id, "club_admin")}
@@ -428,7 +458,8 @@ export default function SuperAdminPage() {
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -19,28 +19,30 @@ const toSafeUser = (userDoc) => {
     delete obj.resetPasswordToken;
     delete obj.resetPasswordExpire;
     delete obj.__v;
+    obj.role = obj.role || "student";
     return obj;
 };
 
 const createAuthSession = (user, managedClubs = undefined) => {
     const tokenVersion = user.tokenVersion ?? 0;
+    const role = user.role || "student";
 
     const accessToken = jwt.sign(
         {
             id: user._id.toString(),
-            role: user.role,
+            role,
             tokenVersion
         },
         process.env.AccSecKey,
         {
-            expiresIn: "15m"
+            expiresIn: process.env.JWT_ACCESS_EXPIRES_IN || "2h"
         }
     );
 
     const refreshToken = jwt.sign(
         {
             id: user._id.toString(),
-            role: user.role,
+            role,
             tokenVersion,
             type: "refresh"
         },
@@ -227,7 +229,7 @@ const UpdateInterests = async (userId, interests) => {
     const updated = await User.findByIdAndUpdate(
         userId,
         { $set: { interests: cleanInterests } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!updated) {
         throw new AppError("User not found.", 404);

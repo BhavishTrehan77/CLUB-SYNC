@@ -39,7 +39,7 @@ const markNotificationRead = async (userId, notificationId) => {
     const updated = await Notification.findOneAndUpdate(
         { _id: notificationId, userId },
         { $set: { read: true } },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!updated) {

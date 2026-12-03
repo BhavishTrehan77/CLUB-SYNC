@@ -1,6 +1,34 @@
+const dns = require("dns");
 const AppError = require("../utils/AppError");
 
 const REQUIRED_ENV_VARS = ["MONGO_URI", "AccSecKey", "ResSecKey"];
+
+/**
+ * On Windows, Node's c-ares DNS resolver can default to loopback ['127.0.0.1'],
+ * causing `querySrv ECONNREFUSED` for mongodb+srv:// Atlas URIs.
+ * Falls back to public resolvers only when loopback-only DNS is detected (or DNS_SERVERS is set).
+ */
+function configureDnsForAtlas(mongoUri) {
+    const customServers = (process.env.DNS_SERVERS || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    if (customServers.length > 0) {
+        dns.setServers(customServers);
+        return;
+    }
+
+    if (typeof mongoUri === "string" && mongoUri.startsWith("mongodb+srv://")) {
+        const currentServers = dns.getServers();
+        const isLoopbackOnly =
+            currentServers.length > 0 &&
+            currentServers.every((ip) => ip === "127.0.0.1" || ip === "::1");
+        if (isLoopbackOnly) {
+            dns.setServers(["8.8.8.8", "1.1.1.1"]);
+        }
+    }
+}
 
 /**
  * Validates required environment variables and returns normalized runtime configuration.
@@ -59,6 +87,7 @@ const createError = (message, statusCode = 500) => new AppError(message, statusC
 
 module.exports = {
     loadEnvConfig,
+    configureDnsForAtlas,
     asyncHandler,
     createError,
 };

@@ -46,7 +46,7 @@ const AuthMiddleware = async (req, res, next) => {
             name: user.name,
             email: user.email,
             registrationNumber: user.registrationNumber || null,
-            role: user.role,
+            role: user.role || "student",
             tokenVersion: currentTokenVersion,
             isVerified: Boolean(user.isVerified),
             department: user.department || "",

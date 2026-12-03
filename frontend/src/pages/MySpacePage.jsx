@@ -17,6 +17,7 @@ import { api } from "../lib/api";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
 import { extractId, formatEventDate, formatEventTime, downloadEventIcs } from "../lib/dateUtils";
+import { getClubCoverUrl, resolveMediaUrl } from "../lib/media";
 
 export default function MySpacePage() {
   const navigate = useNavigate();
@@ -256,7 +257,7 @@ export default function MySpacePage() {
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <img
-                          src={evt.poster}
+                          src={resolveMediaUrl(evt.poster)}
                           alt={evt.title}
                           className="w-16 h-20 rounded-xl object-cover border border-[var(--border)] shrink-0"
                         />
@@ -320,7 +321,7 @@ export default function MySpacePage() {
                     >
                       <div className="flex items-start gap-3">
                         <img
-                          src={club.coverImage}
+                          src={getClubCoverUrl(club.coverImage)}
                           alt={club.name}
                           className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
                         />
@@ -381,7 +382,7 @@ export default function MySpacePage() {
                     >
                       <div className="flex items-start gap-3">
                         <img
-                          src={club.coverImage}
+                          src={getClubCoverUrl(club.coverImage)}
                           alt={club.name}
                           className="w-14 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
                         />

@@ -12,6 +12,7 @@ import {
   Link2,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
+import { getClubCoverUrl } from "../../lib/media";
 
 const YEAR_OPTIONS = [
   "1st Year",
@@ -142,7 +143,7 @@ export default function JoinClubModal() {
           {/* Club Header */}
           <div className="relative h-32 border-b border-[var(--border)] overflow-hidden">
             <img
-              src={joinModalClub.coverImage}
+              src={getClubCoverUrl(joinModalClub.coverImage)}
               alt={joinModalClub.name}
               className="w-full h-full object-cover"
             />

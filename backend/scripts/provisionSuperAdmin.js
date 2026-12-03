@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const mongoose = require("mongoose");
 const User = require("../models/user.model");
+const { configureDnsForAtlas } = require("../config/env");
 
 async function provisionSuperAdmin() {
     const mongoUri = process.env.MONGO_URI;
@@ -26,6 +27,7 @@ async function provisionSuperAdmin() {
         throw new Error("SUPER_ADMIN_REG_NO must be exactly 9 digits if provided.");
     }
 
+    configureDnsForAtlas(mongoUri);
     await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
 
     try {

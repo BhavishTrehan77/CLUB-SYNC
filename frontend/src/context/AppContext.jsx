@@ -1,10 +1,12 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import {
   api,
   getGuestUser,
   readStoredAuthSession,
   writeStoredAuthSession,
   registerSessionExpiredHandler,
+  DATA_SYNC_CHANNEL,
+  DATA_SYNC_STORAGE_KEY,
 } from "../lib/api";
 import { extractId } from "../lib/dateUtils";
 
@@ -38,6 +40,7 @@ export function AppProvider({ children }) {
   const isAuthenticated = Boolean(authSession?.accessToken);
 
   const [clubs, setClubs] = useState([]);
+  const [myClubs, setMyClubs] = useState([]);
   const [pendingClubs, setPendingClubs] = useState([]);
   const [events, setEvents] = useState([]);
   const [managedEvents, setManagedEvents] = useState([]);
@@ -53,7 +56,13 @@ export function AppProvider({ children }) {
   const [moderationQueue, setModerationQueue] = useState([]);
 
   const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(true);
+  const [syncVersion, setSyncVersion] = useState(0);
   const [apiError, setApiError] = useState("");
+  const lastSyncAtRef = useRef(0);
+  const refreshInFlightRef = useRef(null);
+  const refreshQueuedRef = useRef(false);
+  const seenNotificationIdsRef = useRef(null);
   const [toasts, setToasts] = useState([]);
   const [confettiBurst, setConfettiBurst] = useState(0);
   const [aiWidgetOpen, setAiWidgetOpen] = useState(false);
@@ -107,10 +116,12 @@ export function AppProvider({ children }) {
     setBookmarks([]);
     setSavedClubs([]);
     setMemberships([]);
+    setMyClubs([]);
     setPendingClubs([]);
     setManagedEvents([]);
     setNotifications([]);
     setModerationQueue([]);
+    seenNotificationIdsRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -121,94 +132,206 @@ export function AppProvider({ children }) {
     return () => registerSessionExpiredHandler(null);
   }, [clearAuthClientState, addToast]);
 
+  const runRefreshCycle = useCallback(async (explicitSession = undefined) => {
+    const activeSession =
+      explicitSession !== undefined ? explicitSession : readStoredAuthSession();
+    setLoading(true);
+    setApiError("");
+
+    try {
+      const [publicClubs, publicEvents, publicAnnouncements] = await Promise.all([
+        api.getClubs(),
+        api.getEvents(),
+        api.getAnnouncements().catch(() => []),
+      ]);
+      setClubs(publicClubs);
+      setEvents(publicEvents);
+      setAnnouncements(publicAnnouncements);
+
+      if (!activeSession?.accessToken) {
+        setUser(getGuestUser());
+        setRegistrations([]);
+        setBookmarks([]);
+        setSavedClubs([]);
+        setMemberships([]);
+        setMyClubs([]);
+        setPendingClubs([]);
+        setManagedEvents([]);
+        setNotifications([]);
+        setModerationQueue([]);
+        seenNotificationIdsRef.current = null;
+        lastSyncAtRef.current = Date.now();
+        setSyncVersion((v) => v + 1);
+        return;
+      }
+
+      const freshUser = await api.getMe();
+      const formattedUser = formatClientUser(freshUser);
+      setUser(formattedUser);
+
+      // Re-read storage in case api.getMe() rotated tokens via /v1/refresh
+      const latestSession = readStoredAuthSession() || activeSession;
+      const updatedSession = {
+        ...latestSession,
+        user: formattedUser,
+      };
+      writeStoredAuthSession(updatedSession);
+      setAuthSession(updatedSession);
+
+      const [myRegs, myBookmarks, myMemberships, myNotifs, ownedOrManagedClubs] = await Promise.all([
+        api.getMyRegistrations().catch(() => []),
+        api.getBookmarks().catch(() => ({ eventBookmarks: [], clubBookmarks: [] })),
+        formattedUser.role === "super_admin"
+          ? Promise.resolve([])
+          : api.getMyMemberships().catch(() => []),
+        api.getNotifications().catch(() => ({ notifications: [] })),
+        api.getMyClubsOwnedOrManaged().catch(() => []),
+      ]);
+
+      const nextNotifs = myNotifs.notifications || [];
+      if (seenNotificationIdsRef.current === null) {
+        seenNotificationIdsRef.current = new Set(nextNotifs.map((n) => n._id));
+      } else {
+        nextNotifs.forEach((n) => {
+          if (!seenNotificationIdsRef.current.has(n._id)) {
+            seenNotificationIdsRef.current.add(n._id);
+            if (!n.read && (n.type === "club" || n.type === "membership")) {
+              const isDeclined =
+                (n.title || "").toLowerCase().includes("declined") ||
+                (n.message || "").toLowerCase().includes("declined");
+              addToast(n.title || n.message, isDeclined ? "default" : "lime");
+            }
+          }
+        });
+      }
+
+      setRegistrations(myRegs);
+      setBookmarks(myBookmarks.eventBookmarks || []);
+      setSavedClubs(myBookmarks.clubBookmarks || []);
+      setMemberships(myMemberships);
+      setNotifications(nextNotifs);
+      setMyClubs(ownedOrManagedClubs);
+
+      if (formattedUser.role === "super_admin") {
+        const [pending, adminEvents, reportsList] = await Promise.all([
+          api.getPendingClubs().catch(() => []),
+          api.getMyEvents().catch(() => []),
+          api.getReports().catch(() => []),
+        ]);
+        setPendingClubs(pending);
+        setManagedEvents(adminEvents);
+        setModerationQueue(reportsList);
+      } else if (formattedUser.role === "club_admin") {
+        const adminEvents = await api.getMyEvents().catch(() => []);
+        setPendingClubs([]);
+        setManagedEvents(adminEvents);
+        setModerationQueue([]);
+      } else {
+        setPendingClubs([]);
+        setManagedEvents([]);
+        setModerationQueue([]);
+      }
+
+      lastSyncAtRef.current = Date.now();
+      setSyncVersion((v) => v + 1);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to load campus data.";
+      setApiError(message);
+    } finally {
+      setLoading(false);
+      setInitializing(false);
+    }
+  }, [addToast]);
+
   const refreshData = useCallback(
     async (explicitSession = undefined) => {
-      const activeSession =
-        explicitSession !== undefined ? explicitSession : readStoredAuthSession();
-      setLoading(true);
-      setApiError("");
-
-      try {
-        const [publicClubs, publicEvents, publicAnnouncements] = await Promise.all([
-          api.getClubs(),
-          api.getEvents(),
-          api.getAnnouncements().catch(() => []),
-        ]);
-        setClubs(publicClubs);
-        setEvents(publicEvents);
-        setAnnouncements(publicAnnouncements);
-
-        if (!activeSession?.accessToken) {
-          setUser(getGuestUser());
-          setRegistrations([]);
-          setBookmarks([]);
-          setSavedClubs([]);
-          setMemberships([]);
-          setPendingClubs([]);
-          setManagedEvents([]);
-          setNotifications([]);
-          setModerationQueue([]);
-          return;
-        }
-
-        const freshUser = await api.getMe();
-        const formattedUser = formatClientUser(freshUser);
-        setUser(formattedUser);
-
-        const updatedSession = {
-          ...activeSession,
-          user: formattedUser,
-        };
-        writeStoredAuthSession(updatedSession);
-        setAuthSession(updatedSession);
-
-        const [myRegs, myBookmarks, myMemberships, myNotifs] = await Promise.all([
-          api.getMyRegistrations().catch(() => []),
-          api.getBookmarks().catch(() => ({ eventBookmarks: [], clubBookmarks: [] })),
-          formattedUser.role === "super_admin"
-            ? Promise.resolve([])
-            : api.getMyMemberships().catch(() => []),
-          api.getNotifications().catch(() => ({ notifications: [] })),
-        ]);
-
-        setRegistrations(myRegs);
-        setBookmarks(myBookmarks.eventBookmarks || []);
-        setSavedClubs(myBookmarks.clubBookmarks || []);
-        setMemberships(myMemberships);
-        setNotifications(myNotifs.notifications || []);
-
-        if (formattedUser.role === "super_admin") {
-          const [pending, adminEvents, reportsList] = await Promise.all([
-            api.getPendingClubs().catch(() => []),
-            api.getMyEvents().catch(() => []),
-            api.getReports().catch(() => []),
-          ]);
-          setPendingClubs(pending);
-          setManagedEvents(adminEvents);
-          setModerationQueue(reportsList);
-        } else if (formattedUser.role === "club_admin") {
-          const adminEvents = await api.getMyEvents().catch(() => []);
-          setPendingClubs([]);
-          setManagedEvents(adminEvents);
-          setModerationQueue([]);
-        } else {
-          setPendingClubs([]);
-          setManagedEvents([]);
-          setModerationQueue([]);
-        }
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to load campus data.";
-        setApiError(message);
-      } finally {
-        setLoading(false);
+      if (refreshInFlightRef.current && explicitSession === undefined) {
+        refreshQueuedRef.current = true;
+        return refreshInFlightRef.current;
       }
+
+      const promise = (async () => {
+        await runRefreshCycle(explicitSession);
+        while (refreshQueuedRef.current) {
+          refreshQueuedRef.current = false;
+          await runRefreshCycle();
+        }
+      })().finally(() => {
+        if (refreshInFlightRef.current === promise) {
+          refreshInFlightRef.current = null;
+        }
+      });
+
+      refreshInFlightRef.current = promise;
+      return promise;
     },
-    []
+    [runRefreshCycle]
   );
 
   useEffect(() => {
     refreshData();
+  }, [refreshData]);
+
+  // Keep all open browser tabs & background views synced automatically
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+
+    let syncTimer = null;
+    const scheduleCrossTabRefresh = () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        refreshData();
+      }, 150);
+    };
+
+    let channel = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        channel = new BroadcastChannel(DATA_SYNC_CHANNEL);
+        channel.onmessage = () => scheduleCrossTabRefresh();
+      }
+    } catch {
+      // Fallback handled by storage listener below
+    }
+
+    const handleStorageSync = (e) => {
+      if (e.key === DATA_SYNC_STORAGE_KEY && e.newValue) {
+        scheduleCrossTabRefresh();
+      }
+    };
+
+    const handleFocusOrVisible = () => {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      if (Date.now() - lastSyncAtRef.current > 2500) {
+        refreshData();
+      }
+    };
+
+    window.addEventListener("storage", handleStorageSync);
+    window.addEventListener("focus", handleFocusOrVisible);
+    document.addEventListener("visibilitychange", handleFocusOrVisible);
+
+    const pollInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshData();
+      }
+    }, 30000);
+
+    return () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      if (channel) {
+        try {
+          channel.close();
+        } catch {
+          // Ignore close errors
+        }
+      }
+      window.removeEventListener("storage", handleStorageSync);
+      window.removeEventListener("focus", handleFocusOrVisible);
+      document.removeEventListener("visibilitychange", handleFocusOrVisible);
+      window.clearInterval(pollInterval);
+    };
   }, [refreshData]);
 
   const establishSession = useCallback(
@@ -499,6 +622,8 @@ export function AppProvider({ children }) {
         user,
         isAuthenticated,
         loading,
+        initializing,
+        syncVersion,
         apiError,
         refreshData,
         syncAll: refreshData,
@@ -506,6 +631,7 @@ export function AppProvider({ children }) {
         logout,
         switchRole,
         clubs,
+        myClubs,
         approvedClubs,
         pendingClubs,
         events,

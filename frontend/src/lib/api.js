@@ -3,6 +3,28 @@ import { INITIAL_CATEGORIES } from "../data/notifications";
 import { extractId } from "./dateUtils";
 
 export const AUTH_SESSION_KEY = "clubsync_auth_session";
+export const DATA_SYNC_CHANNEL = "clubsync_data_sync";
+export const DATA_SYNC_STORAGE_KEY = "clubsync_data_sync_ts";
+
+let syncBroadcastChannel = null;
+function emitDataSyncSignal(path) {
+  if (typeof window === "undefined") return;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      if (!syncBroadcastChannel) {
+        syncBroadcastChannel = new BroadcastChannel(DATA_SYNC_CHANNEL);
+      }
+      syncBroadcastChannel.postMessage({ type: "mutated", path, at: Date.now() });
+    }
+  } catch {
+    // Ignore BroadcastChannel errors in restricted contexts
+  }
+  try {
+    window.localStorage.setItem(DATA_SYNC_STORAGE_KEY, `${Date.now()}:${path}`);
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+}
 
 // Support optional VITE_API_BASE_URL (/api/v1) or VITE_API_ORIGIN (https://api.example.com)
 const RAW_BASE = (
@@ -16,6 +38,19 @@ const API_ROOT = RAW_BASE.endsWith("/api/v1")
   : RAW_BASE.endsWith("/api")
   ? RAW_BASE
   : `${RAW_BASE}/api`;
+
+export const API_ORIGIN = RAW_BASE
+  ? RAW_BASE.replace(/\/api(\/v1)?$/, "")
+  : "";
+
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+]);
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const GUEST_USER = {
   _id: null,
@@ -108,8 +143,9 @@ async function tryRefreshSession() {
 }
 
 async function httpRequest(path, { method = "GET", body, auth = false, retry = true } = {}) {
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   const headers = {};
-  if (body !== undefined) {
+  if (body !== undefined && !isFormData) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -124,7 +160,7 @@ async function httpRequest(path, { method = "GET", body, auth = false, retry = t
   const response = await fetch(`${API_ROOT}${path}`, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body !== undefined ? (isFormData ? body : JSON.stringify(body)) : undefined,
   });
 
   if (response.status === 401 && auth && retry) {
@@ -143,6 +179,17 @@ async function httpRequest(path, { method = "GET", body, auth = false, retry = t
     throw new Error(
       payload?.message || `Request failed with status ${response.status}.`
     );
+  }
+
+  if (
+    method !== "GET" &&
+    !path.startsWith("/v1/login") &&
+    !path.startsWith("/v1/Register") &&
+    !path.startsWith("/v1/refresh") &&
+    !path.startsWith("/v1/logout") &&
+    !path.startsWith("/uploads")
+  ) {
+    emitDataSyncSignal(path);
   }
 
   return payload;
@@ -258,6 +305,26 @@ export const api = {
       auth: true,
     });
     return payload.club;
+  },
+
+  async uploadImage(file) {
+    if (!file) {
+      throw new Error("Please choose an image file to upload.");
+    }
+    if (!ALLOWED_IMAGE_TYPES.has((file.type || "").toLowerCase())) {
+      throw new Error("Please choose a PNG, JPG, WEBP, or GIF image.");
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      throw new Error("Image must be 5 MB or smaller.");
+    }
+    const formData = new FormData();
+    formData.append("image", file);
+    const payload = await httpRequest("/uploads/image", {
+      method: "POST",
+      body: formData,
+      auth: true,
+    });
+    return payload.data?.url || "";
   },
 
   // --- Super Admin: Club Approvals, Users & Club Admin Assignments ---

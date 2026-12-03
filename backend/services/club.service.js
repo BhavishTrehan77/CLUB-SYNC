@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Club = require("../models/club.model.js");
+const Membership = require("../models/membership.model.js");
+require("../models/user.model.js");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model.js");
 const { generateSlug } = require("../utils/generateSlug.js");
 const AppError = require("../utils/AppError.js");
@@ -12,6 +14,52 @@ const {
 } = require("./cache.service.js");
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const ROLE_RANK = { president: 0, manager: 1, member: 2 };
+
+const attachApprovedMembers = async (clubsInput) => {
+    const isArray = Array.isArray(clubsInput);
+    const clubs = isArray ? clubsInput : clubsInput ? [clubsInput] : [];
+    if (clubs.length === 0) return clubsInput;
+
+    const clubIds = clubs.map((c) => c._id).filter(Boolean);
+    const activeMemberships = await Membership.find({
+        clubId: { $in: clubIds },
+        status: "active"
+    })
+        .populate("userId", "name department year")
+        .lean();
+
+    const byClubId = new Map();
+    for (const m of activeMemberships) {
+        const cid = String(m.clubId);
+        if (!byClubId.has(cid)) byClubId.set(cid, []);
+        const name = (m.applicantName || m.userId?.name || "Member").trim();
+        const dept = (m.department || m.userId?.department || "").trim();
+        const year = (m.year || m.userId?.year || "").trim();
+        const wing = (m.preferredWing || "").trim();
+        const batch = [dept, year].filter(Boolean).join(" · ") || wing || "Active Member";
+        byClubId.get(cid).push({
+            _id: m._id,
+            name,
+            role: m.role || "member",
+            batch,
+            wing
+        });
+    }
+
+    const enriched = clubs.map((club) => {
+        const list = (byClubId.get(String(club._id)) || []).sort(
+            (a, b) => (ROLE_RANK[a.role] ?? 9) - (ROLE_RANK[b.role] ?? 9)
+        );
+        return {
+            ...club,
+            approvedMembers: list
+        };
+    });
+
+    return isArray ? enriched : enriched[0];
+};
 
 const invalidateClubCache = async (club) => {
     await Promise.all([
@@ -65,8 +113,8 @@ const createClub = async (data, userId) => {
         description: description.trim(),
         category: category.trim(),
         tags: Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean) : [],
-        logo: typeof logo === "string" ? logo.trim() : undefined,
-        coverImage: typeof coverImage === "string" ? coverImage.trim() : undefined,
+        logo: typeof logo === "string" && logo.trim() ? logo.trim() : undefined,
+        coverImage: typeof coverImage === "string" && coverImage.trim() ? coverImage.trim() : undefined,
         socialLinks: socialLinks && typeof socialLinks === "object"
             ? {
                   instagram: socialLinks.instagram || "",
@@ -126,8 +174,9 @@ const getApprovedClubById = async (clubId) => {
         throw new AppError("Club not found.", 404);
     }
 
-    await setJson(cacheKey, club, 300);
-    return club;
+    const enrichedClub = await attachApprovedMembers(club);
+    await setJson(cacheKey, enrichedClub, 300);
+    return enrichedClub;
 };
 
 const getApprovedClubBySlug = async (slug) => {
@@ -151,8 +200,9 @@ const getApprovedClubBySlug = async (slug) => {
         throw new AppError("Club not found.", 404);
     }
 
-    await setJson(cacheKey, club, 300);
-    return club;
+    const enrichedClub = await attachApprovedMembers(club);
+    await setJson(cacheKey, enrichedClub, 300);
+    return enrichedClub;
 };
 
 const getPendingClubs = async ({ page = 1, limit = 20 } = {}) => {
@@ -231,8 +281,10 @@ const GetAllClubs = async ({
         Club.countDocuments(query)
     ]);
 
+    const enrichedClubs = await attachApprovedMembers(clubs);
+
     const result = {
-        clubs,
+        clubs: enrichedClubs,
         pagination: {
             page: parsedPage,
             limit: parsedLimit,
@@ -283,7 +335,7 @@ const updateClub = async (clubId, data) => {
     const updated = await Club.findByIdAndUpdate(
         clubId,
         { $set: updates },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
     );
 
     if (!updated) {

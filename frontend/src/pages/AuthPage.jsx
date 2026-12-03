@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,14 +14,24 @@ import { useApp } from "../context/AppContext";
 
 export default function AuthPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { establishSession, addToast } = useApp();
-  const [mode, setMode] = useState("signup");
+  const initialMode = searchParams.get("mode") === "login" ? "login" : "signup";
+  const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [registrationNumber, setRegistrationNumber] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    const paramMode = searchParams.get("mode");
+    if (paramMode === "login" || paramMode === "signup") {
+      setMode(paramMode);
+      setError("");
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -76,8 +86,15 @@ export default function AuthPage() {
     }
   };
 
-  const switchMode = () => {
-    setMode((currentMode) => (currentMode === "signup" ? "login" : "signup"));
+  const switchMode = (targetMode) => {
+    const next =
+      targetMode === "login" || targetMode === "signup"
+        ? targetMode
+        : mode === "signup"
+        ? "login"
+        : "signup";
+    setMode(next);
+    setSearchParams({ mode: next }, { replace: true });
     setError("");
   };
 
@@ -85,7 +102,7 @@ export default function AuthPage() {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 md:py-16">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         <section className="lg:col-span-5 editorial-card p-6 sm:p-8">
-          <div className="flex items-center justify-between gap-4 mb-6 border-b border-[var(--border)] pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-[var(--border)] pb-4">
             <div>
               <span className="text-xs font-semibold text-[var(--accent-highlight)]">
                 SGT University
@@ -94,13 +111,30 @@ export default function AuthPage() {
                 {mode === "signup" ? "Create your account" : "Welcome back"}
               </h1>
             </div>
-            <button
-              type="button"
-              onClick={switchMode}
-              className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline cursor-pointer"
-            >
-              {mode === "signup" ? "Log in" : "Create account"}
-            </button>
+            <div className="flex rounded-full border border-[var(--border)] bg-[var(--surface-soft)] p-0.5">
+              <button
+                type="button"
+                onClick={() => switchMode("login")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                  mode === "login"
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode("signup")}
+                className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                  mode === "signup"
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                Sign up
+              </button>
+            </div>
           </div>
 
           <p className="text-sm text-[var(--ink-muted)] mb-6">
@@ -240,7 +274,7 @@ export default function AuthPage() {
             {mode === "signup" ? "Already have an account?" : "New to ClubSync?"}{" "}
             <button
               type="button"
-              onClick={switchMode}
+              onClick={() => switchMode()}
               className="font-semibold text-[var(--accent-highlight)] hover:underline cursor-pointer"
             >
               {mode === "signup" ? "Log in" : "Sign up"}

@@ -403,7 +403,7 @@ const UpdateEvent = async (eventId, data, actorUser) => {
     const updated = await Event.findByIdAndUpdate(
         eventId,
         { $set: updates },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
     );
 
     await invalidateEventCache(updated);

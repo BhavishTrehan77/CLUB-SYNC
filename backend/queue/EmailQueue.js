@@ -45,7 +45,7 @@ const enqueueWelcomeEmail = (email, name = "") =>
     safeAddJob(
         "welcome-email",
         { email, name },
-        { jobId: `welcome:${String(email).toLowerCase()}` }
+        { jobId: `welcome_${String(email).toLowerCase().replace(/[^a-z0-9._@-]/g, "_")}` }
     );
 
 const enqueueClubDecisionEmail = ({ email, clubName, decision, reason = "" }) =>
@@ -69,7 +69,7 @@ const enqueueEventReminderJob = ({ registrationId, email, eventTitle, venue, sta
         { email, eventTitle, venue, startDate },
         {
             delay,
-            jobId: `reminder-24h:${registrationId}`
+            jobId: `reminder-24h_${String(registrationId).replace(/:/g, "_")}`
         }
     );
 };

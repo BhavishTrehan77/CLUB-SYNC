@@ -1,12 +1,13 @@
 require("dotenv").config();
 
+const path = require("path");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
-const { loadEnvConfig } = require("./config/env");
+const { loadEnvConfig, configureDnsForAtlas } = require("./config/env");
 const { pingRedis, closeRedisClient } = require("./config/redis");
 const { closeEmailQueue } = require("./queue/EmailQueue");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
@@ -22,13 +23,14 @@ const bookmarkRoutes = require("./routes/bookmark.route");
 const announcementRoutes = require("./routes/announcement.route");
 const notificationRoutes = require("./routes/notification.route");
 const reportRoutes = require("./routes/report.route");
+const uploadRoutes = require("./routes/upload.route");
 
 const config = loadEnvConfig();
 const app = express();
 
 app.set("trust proxy", 1);
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(
     cors({
         origin: (origin, callback) => {
@@ -40,12 +42,15 @@ app.use(
         credentials: true
     })
 );
-app.use(express.json({ limit: "100kb" }));
-app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
+const parsedRateLimit = Number.parseInt(process.env.RATE_LIMIT_MAX || "", 10);
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 300,
+    max: Number.isFinite(parsedRateLimit) && parsedRateLimit > 0
+        ? parsedRateLimit
+        : config.isProd
+        ? 600
+        : 3000,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -53,6 +58,16 @@ const apiLimiter = rateLimit({
         message: "Too many requests. Please slow down and try again shortly."
     }
 });
+
+const uploadsDir = path.join(__dirname, "uploads");
+app.use("/api/uploads", express.static(uploadsDir, { maxAge: "7d" }));
+app.use("/uploads", express.static(uploadsDir, { maxAge: "7d" }));
+
+app.use("/api", apiLimiter);
+app.use("/api/uploads", uploadRoutes);
+
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
 app.get("/health", (req, res) => {
     res.status(200).json({
@@ -75,7 +90,6 @@ app.get("/ready", async (req, res) => {
     });
 });
 
-app.use("/api", apiLimiter);
 app.use("/api/v1", UserRouter);
 app.use("/api/admin", adminRoutes);
 app.use("/api/events", eventRoutes);
@@ -94,6 +108,7 @@ app.use(errorHandler);
 let httpServer = null;
 
 async function startServer() {
+    configureDnsForAtlas(config.mongoUri);
     await mongoose.connect(config.mongoUri, {
         maxPoolSize: 10,
         serverSelectionTimeoutMS: 5000
@@ -101,7 +116,7 @@ async function startServer() {
     console.log("MongoDB connected successfully.");
 
     httpServer = app.listen(config.port, () => {
-        console.log(`UniVibe backend listening on port ${config.port}`);
+        console.log(`ClubSync backend listening on port ${config.port}`);
     });
 }
 

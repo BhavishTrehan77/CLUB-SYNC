@@ -6,6 +6,7 @@ import ClubCard from "../components/sections/ClubCard";
 import EventCard from "../components/sections/EventCard";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
+import { getClubCoverUrl } from "../lib/media";
 
 export default function DiscoverPage() {
   const { user, approvedClubs, publishedEvents } = useApp();
@@ -207,7 +208,7 @@ export default function DiscoverPage() {
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <img
-                        src={club.coverImage}
+                        src={getClubCoverUrl(club.coverImage)}
                         alt={club.name}
                         className="w-16 h-14 rounded-xl object-cover border border-[var(--border)] shrink-0"
                       />

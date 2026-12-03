@@ -3,6 +3,7 @@ import { Bookmark, Calendar, MapPin, Check, Ticket } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { extractId, formatEventDate, formatEventTime, getDeadlineUrgency } from "../../lib/dateUtils";
 import { getEventTypePillStyle } from "../../lib/tagStyles";
+import { resolveMediaUrl } from "../../lib/media";
 
 export default function EventCard({ event, compact = false }) {
   const {
@@ -36,7 +37,7 @@ export default function EventCard({ event, compact = false }) {
           className="block relative h-44 overflow-hidden border-b border-[var(--border)] bg-[var(--surface-alt)]"
         >
           <img
-            src={event.poster}
+            src={resolveMediaUrl(event.poster)}
             alt={event.title}
             loading="lazy"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

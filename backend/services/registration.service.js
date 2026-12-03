@@ -76,7 +76,7 @@ const RegisterEvent = async (eventId, userId) => {
             ]
         },
         { $inc: { registrationsCount: 1 } },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!capacityReservedEvent) {
@@ -251,7 +251,7 @@ const CheckInRegistration = async (eventId, registrationId, actorUser) => {
                 checkedInAt: new Date()
             }
         },
-        { new: true }
+        { returnDocument: "after" }
     ).populate("userId", "name email registrationNumber department year");
 
     if (!registration) {

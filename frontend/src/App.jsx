@@ -39,10 +39,10 @@ function ScrollToTop() {
 }
 
 function ProtectedRoute({ allowedRoles = null, children }) {
-  const { isAuthenticated, user, loading } = useApp();
+  const { isAuthenticated, user, initializing } = useApp();
   const location = useLocation();
 
-  if (loading && isAuthenticated) {
+  if (initializing && isAuthenticated) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-16 text-center text-sm text-[var(--ink-muted)]">
         Verifying session...
@@ -64,7 +64,7 @@ function ProtectedRoute({ allowedRoles = null, children }) {
 function AppShell() {
   useLenisScroll();
   const location = useLocation();
-  const { isAuthenticated } = useApp();
+  const { isAuthenticated, apiError, refreshData } = useApp();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const isPublicPage =
@@ -96,6 +96,21 @@ function AppShell() {
         <Navbar onOpenMobileNav={() => setMobileNavOpen(true)} />
 
         <main className="flex-1">
+          {apiError && (
+            <div
+              role="alert"
+              className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[var(--rose)]/35 bg-[var(--rose-soft)] text-[var(--rose-ink)] px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3"
+            >
+              <span>{apiError}</span>
+              <button
+                type="button"
+                onClick={() => refreshData()}
+                className="editorial-btn bg-[var(--surface)] text-[var(--ink)] px-3 py-1 text-xs font-semibold cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <AnimatePresence mode="wait">
             <PageTransition key={location.pathname}>
               <Routes location={location}>

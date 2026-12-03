@@ -1,10 +1,13 @@
 import { useState, useMemo } from "react";
-import { Search, Sparkles, Plus, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Search, Sparkles, Plus, X, ArrowRight, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { api } from "../lib/api";
+import { extractId, formatEventDate } from "../lib/dateUtils";
 import ClubCard from "../components/sections/ClubCard";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ClubLogo, ImageUploadField } from "../components/ui/ClubMedia";
 
 const CLUB_CATEGORIES = [
   "Technology",
@@ -19,7 +22,7 @@ const CLUB_CATEGORIES = [
 ];
 
 export default function ClubsListPage() {
-  const { approvedClubs, isAuthenticated, loading, addToast, refreshData } = useApp();
+  const { user, approvedClubs, myClubs, isAuthenticated, loading, addToast, refreshData } = useApp();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [recruitingOnly, setRecruitingOnly] = useState(false);
@@ -35,12 +38,19 @@ export default function ClubsListPage() {
     meetingTime: "",
     whatsappLink: "",
     instagram: "",
+    coverImage: "",
+    logo: "",
   });
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(approvedClubs.map((c) => c.category)))],
     [approvedClubs]
   );
+
+  const myProposals = useMemo(() => {
+    if (!isAuthenticated || !user?._id) return [];
+    return myClubs.filter((c) => extractId(c.createdBy) === user._id);
+  }, [isAuthenticated, myClubs, user?._id]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -73,6 +83,8 @@ export default function ClubsListPage() {
         meetingSpot: proposal.meetingSpot,
         meetingTime: proposal.meetingTime,
         whatsappLink: proposal.whatsappLink,
+        coverImage: proposal.coverImage.trim(),
+        logo: proposal.logo.trim(),
         socialLinks: { instagram: proposal.instagram },
       });
       addToast("Club proposal submitted for Super Admin approval!", "lime");
@@ -86,6 +98,8 @@ export default function ClubsListPage() {
         meetingTime: "",
         whatsappLink: "",
         instagram: "",
+        coverImage: "",
+        logo: "",
       });
       await refreshData();
     } catch (err) {
@@ -148,6 +162,86 @@ export default function ClubsListPage() {
             )}
           </div>
         </div>
+
+        {isAuthenticated && myProposals.length > 0 && (
+          <section
+            aria-label="My Club Proposals"
+            className="editorial-card p-5 bg-[var(--surface)] mb-8 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-[var(--ink-heading)]">
+                Your Club Applications ({myProposals.length})
+              </h2>
+              <span className="text-xs text-[var(--ink-muted)]">
+                Live approval &amp; rejection status
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {myProposals.map((club) => {
+                const statusBadge =
+                  club.status === "approved"
+                    ? {
+                        label: "Approved & Live",
+                        cls: "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30",
+                        Icon: CheckCircle2,
+                      }
+                    : club.status === "rejected"
+                    ? {
+                        label: "Declined",
+                        cls: "bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30",
+                        Icon: AlertCircle,
+                      }
+                    : {
+                        label: "Pending Review",
+                        cls: "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30",
+                        Icon: Clock,
+                      };
+                const StatusIcon = statusBadge.Icon;
+                return (
+                  <div
+                    key={club._id}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <ClubLogo
+                        club={club}
+                        className="w-10 h-10 rounded-xl shrink-0 border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-heading)] text-xs font-bold flex items-center justify-center"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                          <span className="font-display font-bold text-sm text-[var(--ink-heading)] truncate">
+                            {club.name}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold inline-flex items-center gap-1 shrink-0 ${statusBadge.cls}`}
+                          >
+                            <StatusIcon className="w-3 h-3" /> {statusBadge.label}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          {club.category} · Submitted {formatEventDate(club.createdAt)}
+                        </div>
+                        {club.status === "rejected" && club.rejectionReason && (
+                          <p className="text-xs text-[var(--rose-ink)] mt-1.5">
+                            Reason: {club.rejectionReason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {club.status === "approved" && club.slug && (
+                      <Link
+                        to={`/clubs/${club.slug}`}
+                        className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline inline-flex items-center gap-1"
+                      >
+                        Open Club Page <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <div className="flex flex-wrap gap-2 mb-8">
           {categories.map((cat) => (
@@ -284,6 +378,24 @@ export default function ClubsListPage() {
                   />
                 </div>
               </div>
+              <ImageUploadField
+                label="Club Cover Photo"
+                value={proposal.coverImage}
+                onChange={(coverImage) => setProposal((p) => ({ ...p, coverImage }))}
+                placeholder="https://... or upload from device"
+                previewAspect="banner"
+                helperText="Recommended landscape banner (PNG, JPG, WEBP up to 5 MB)."
+                onError={(msg) => addToast(msg, "default")}
+              />
+              <ImageUploadField
+                label="Club Logo (Image or Short Badge)"
+                value={proposal.logo}
+                onChange={(logo) => setProposal((p) => ({ ...p, logo }))}
+                placeholder="Upload logo image or type initials (e.g. CC)"
+                previewAspect="square"
+                helperText="Upload a square logo or enter short initials if you prefer a text badge."
+                onError={(msg) => addToast(msg, "default")}
+              />
               <button
                 type="submit"
                 disabled={submitting}

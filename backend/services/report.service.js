@@ -93,7 +93,7 @@ const resolveReport = async (reportId, status, reviewerId) => {
                 reviewedAt: new Date()
             }
         },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!updated) {
