@@ -17,7 +17,7 @@
   "type": "commonjs",
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
-    "@google/genai": "^3.6.1",
+    "@google/genai": "^3.7.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.7.10",
     "cors": "^2.8.6",
@@ -30,6 +30,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.1",
     "multer": "^2.5.0",
-    "nodemailer": "^10.6.2"
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.2",
+    "pdf-parse": "^2.4.5"
   }
 }
