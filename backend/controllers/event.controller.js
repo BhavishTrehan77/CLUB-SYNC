@@ -1,4 +1,4 @@
-const { Getevent, GetEventById, GetMyEvent } = require("../services/event.service")
+const { Getevent, GetEventById, GetMyEvent, CreateEvent, UpdateEvent, DeleteEvent } = require("../services/event.service")
 
 const getEventsController=async(req,resp)=>{
     try{
@@ -46,8 +46,57 @@ const getMyEventController=async(req,resp)=>{
     }
 }
 
+const createEventController=async(req,resp)=>{
+    try{
+    const ans=await CreateEvent(req.body)
+    resp.json({
+        success:true,
+        data:ans
+    })
+    }catch(err){
+        resp.json({
+            success:false,
+            message:err.message
+        })
+    }
+}
+
+const updateEventController=async(req,resp)=>{
+    try{
+        const ans=await UpdateEvent(req.params.eventId,req.body)
+        resp.json({
+            success:true,
+            data:ans
+        })
+    }catch(err){
+        resp.json({
+            success:false,
+            message:err.message
+        })
+    }
+}
+
+
+const deleteEventController=async(req,resp)=>{
+    try{
+        const ans=await DeleteEvent(req.params.eventId)
+        resp.json({
+            success:true,
+            data:ans
+        })
+    }catch(err){
+        resp.json({
+            success:false,
+            message:err.message
+        })
+    }
+}
+
 module.exports={
     getEventsController,
     getEventByIdController,
-    getMyEventController
+    getMyEventController,
+    createEventController,
+    updateEventController,
+    deleteEventController
 }
