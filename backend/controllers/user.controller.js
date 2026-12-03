@@ -1,51 +1,87 @@
-const { RegisterUser, LoginUser, forgot, reset } = require("../services/user.service");
+const {
+    RegisterUser,
+    LoginUser,
+    RefreshSession,
+    GetMe,
+    LogoutUser,
+    forgot,
+    reset
+} = require("../services/user.service");
+const { asyncHandler } = require("../config/env");
 
-const signup = async (req, res) => {
+const signup = asyncHandler(async (req, res) => {
     const result = await RegisterUser(req.body);
 
     return res.status(201).json({
         success: true,
         data: result
     });
-};
+});
 
-const login = async (req, res) => {
-    const result = await LoginUser(
-        req.body.email,
-        req.body.password
-    );
+const login = asyncHandler(async (req, res) => {
+    const { email, password } = req.body || {};
+    const result = await LoginUser(email, password);
 
     return res.status(200).json({
         success: true,
         data: result
     });
-};
+});
 
-const forgetting = async (req, res) => {
-    const result = await forgot(req.body.email);
-
-    return res.status(200).json({
-        success: true,
-        data: result
-    });
-};
-
-const reseting = async (req, res) => {
-    const result = await reset(
-        req.body.newPassword,
-        req.params.token
-    );
+const refresh = asyncHandler(async (req, res) => {
+    const { refreshToken } = req.body || {};
+    const result = await RefreshSession(refreshToken);
 
     return res.status(200).json({
         success: true,
         data: result
     });
-};
+});
 
+const me = asyncHandler(async (req, res) => {
+    const user = await GetMe(req.user.id);
 
-module.exports={
+    return res.status(200).json({
+        success: true,
+        data: { user }
+    });
+});
+
+const logout = asyncHandler(async (req, res) => {
+    const result = await LogoutUser(req.user.id);
+
+    return res.status(200).json({
+        success: true,
+        data: result
+    });
+});
+
+const forgetting = asyncHandler(async (req, res) => {
+    const { email } = req.body || {};
+    const result = await forgot(email);
+
+    return res.status(200).json({
+        success: true,
+        data: result
+    });
+});
+
+const reseting = asyncHandler(async (req, res) => {
+    const { newPassword } = req.body || {};
+    const result = await reset(newPassword, req.params.token);
+
+    return res.status(200).json({
+        success: true,
+        data: result
+    });
+});
+
+module.exports = {
     signup,
     login,
+    refresh,
+    me,
+    logout,
     forgetting,
     reseting
-}
+};
