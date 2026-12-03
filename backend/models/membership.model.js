@@ -12,11 +12,49 @@ const membershipSchema = new mongoose.Schema(
             ref: "Club",
             required: true
         },
+        applicantName: {
+            type: String,
+            trim: true
+        },
+        applicantEmail: {
+            type: String,
+            trim: true,
+            lowercase: true
+        },
+        registrationNumber: {
+            type: String,
+            trim: true,
+            match: [/^\d{9}$/, "Registration number must be exactly 9 digits."]
+        },
+        department: {
+            type: String,
+            trim: true
+        },
+        year: {
+            type: String,
+            trim: true
+        },
+        phone: {
+            type: String,
+            trim: true
+        },
+        preferredWing: {
+            type: String,
+            trim: true
+        },
+        motivation: {
+            type: String,
+            trim: true
+        },
+        portfolioUrl: {
+            type: String,
+            trim: true
+        },
         requestedRole: {
-    type: String,
-    enum: ["member", "manager", "president"],
-    default: "member"
-},
+            type: String,
+            enum: ["member", "manager", "president"],
+            default: "member"
+        },
         role: {
             type: String,
             enum: ["member", "manager", "president"],
@@ -28,14 +66,14 @@ const membershipSchema = new mongoose.Schema(
             default: "pending"
         },
         reviewedBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
-    default: null
-},
-reviewedAt: {
-    type: Date,
-    default: null
-},
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
+        },
+        reviewedAt: {
+            type: Date,
+            default: null
+        },
         joinedAt: {
             type: Date,
             default: Date.now

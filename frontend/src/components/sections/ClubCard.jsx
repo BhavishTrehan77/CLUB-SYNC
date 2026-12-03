@@ -1,13 +1,28 @@
 import { Link } from "react-router-dom";
-import { Users, MapPin, ArrowUpRight, Check, Plus, Bookmark } from "lucide-react";
+import { Users, MapPin, ArrowUpRight, Check, Plus, Bookmark, Clock } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 
 export default function ClubCard({ club }) {
-  const { memberships, savedClubs, toggleFollowClub, toggleSaveClub } = useApp();
-  const following = memberships.some(
-    (m) => m.clubId === club._id && m.status === "active"
-  );
+  const {
+    memberships,
+    savedClubs,
+    openJoinClubModal,
+    leaveOrWithdrawClub,
+    toggleSaveClub,
+  } = useApp();
+
+  const membership = memberships.find((m) => m.clubId === club._id);
+  const status = membership?.status; // "active" | "pending" | "rejected" | undefined
   const saved = savedClubs.some((s) => s.clubId === club._id);
+
+  const handleMembershipAction = (e) => {
+    e.preventDefault();
+    if (status === "active" || status === "pending") {
+      leaveOrWithdrawClub(club._id);
+    } else {
+      openJoinClubModal(club);
+    }
+  };
 
   return (
     <article className="editorial-card flex flex-col justify-between overflow-hidden group h-full hover:-translate-y-0.5">
@@ -99,19 +114,36 @@ export default function ClubCard({ club }) {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                toggleFollowClub(club._id);
-              }}
-              aria-pressed={following}
+              onClick={handleMembershipAction}
+              aria-pressed={status === "active"}
+              title={
+                status === "pending"
+                  ? "Pending Club Admin approval — click to withdraw"
+                  : status === "active"
+                  ? "Joined — click to leave club"
+                  : "Apply to join club"
+              }
               className={`editorial-btn px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer ${
-                following
+                status === "active"
                   ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
+                  : status === "pending"
+                  ? "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30"
                   : "bg-[var(--surface)] text-[var(--ink)]"
               }`}
             >
-              {following ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              {following ? "Joined" : "Join"}
+              {status === "active" ? (
+                <>
+                  <Check className="w-3.5 h-3.5" /> Joined
+                </>
+              ) : status === "pending" ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" /> Pending
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5" /> Join
+                </>
+              )}
             </button>
             <Link
               to={`/clubs/${club.slug}`}

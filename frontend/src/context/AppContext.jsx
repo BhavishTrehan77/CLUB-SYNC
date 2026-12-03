@@ -37,6 +37,7 @@ export function AppProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const [confettiBurst, setConfettiBurst] = useState(0);
   const [aiWidgetOpen, setAiWidgetOpen] = useState(false);
+  const [joinModalClub, setJoinModalClub] = useState(null);
 
   const applyThemeToDom = useCallback((nextTheme) => {
     document.documentElement.setAttribute("data-theme", nextTheme);
@@ -161,17 +162,72 @@ export function AppProvider({ children }) {
     [syncAll, addToast]
   );
 
-  const toggleFollowClub = useCallback(
-    (clubId) => {
-      const { following, club } = api.toggleFollowClub(clubId);
+  const openJoinClubModal = useCallback((club) => {
+    setJoinModalClub(club);
+  }, []);
+
+  const closeJoinClubModal = useCallback(() => {
+    setJoinModalClub(null);
+  }, []);
+
+  const submitClubApplication = useCallback(
+    async (clubId, applicationData) => {
+      const { club } = await api.submitClubMembership(clubId, applicationData);
       syncAll();
+      setJoinModalClub(null);
       addToast(
-        following ? `Now following ${club?.name}` : `Unfollowed ${club?.name}`,
-        following ? "lime" : "default"
+        `Application sent to ${club?.name || "club"} — awaiting Club Admin approval.`,
+        "lime"
       );
-      return following;
+      return true;
     },
     [syncAll, addToast]
+  );
+
+  const leaveOrWithdrawClub = useCallback(
+    async (clubId) => {
+      const { removed, wasPending, club } = await api.leaveOrWithdrawClub(clubId);
+      syncAll();
+      if (removed) {
+        addToast(
+          wasPending
+            ? `Withdrew application for ${club?.name}`
+            : `Left ${club?.name}`,
+          "default"
+        );
+      }
+      return removed;
+    },
+    [syncAll, addToast]
+  );
+
+  const reviewMembershipRequest = useCallback(
+    (membershipId, decision) => {
+      api.reviewMembershipRequest(membershipId, decision);
+      syncAll();
+      addToast(
+        decision === "active"
+          ? "Membership approved! Student added to club."
+          : "Membership request declined.",
+        decision === "active" ? "lime" : "default"
+      );
+    },
+    [syncAll, addToast]
+  );
+
+  const toggleFollowClub = useCallback(
+    (clubId) => {
+      const existing = api.getMembershipForClub(clubId);
+      if (existing && existing.status !== "rejected") {
+        return leaveOrWithdrawClub(clubId);
+      }
+      const targetClub = clubs.find((c) => c._id === clubId);
+      if (targetClub) {
+        setJoinModalClub(targetClub);
+      }
+      return false;
+    },
+    [clubs, leaveOrWithdrawClub]
   );
 
   const markNotificationRead = useCallback(
@@ -222,6 +278,12 @@ export function AppProvider({ children }) {
         confettiBurst,
         aiWidgetOpen,
         setAiWidgetOpen,
+        joinModalClub,
+        openJoinClubModal,
+        closeJoinClubModal,
+        submitClubApplication,
+        leaveOrWithdrawClub,
+        reviewMembershipRequest,
         toggleRegister,
         toggleBookmark,
         toggleSaveClub,

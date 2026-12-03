@@ -16,7 +16,7 @@ import {
   INITIAL_MODERATION_QUEUE,
 } from "../data/notifications";
 
-const STORAGE_KEY = "clubsync_sgt_store_v8";
+const STORAGE_KEY = "clubsync_sgt_store_v9";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "/api/v1"
 ).replace(/\/$/, "");
@@ -308,11 +308,20 @@ export const api = {
     return club;
   },
 
-  // --- Memberships / Follow ---
+  // --- Memberships / Join Application & Club Admin Approval ---
   getMemberships(userId) {
     const store = getStore();
     const uid = userId || store.currentUserId;
     return store.memberships.filter((m) => m.userId === uid);
+  },
+
+  getMembershipForClub(clubId, userId) {
+    const store = getStore();
+    const uid = userId || store.currentUserId;
+    return (
+      store.memberships.find((m) => m.userId === uid && m.clubId === clubId) ||
+      null
+    );
   },
 
   isFollowingClub(clubId) {
@@ -320,6 +329,197 @@ export const api = {
     return store.memberships.some(
       (m) => m.userId === store.currentUserId && m.clubId === clubId && m.status === "active"
     );
+  },
+
+  async submitClubMembership(clubId, applicationData) {
+    const store = getStore();
+    const uid = store.currentUserId;
+    const club = store.clubs.find((c) => c._id === clubId);
+    if (!club) throw new Error("Club not found.");
+
+    const cleanRegNo = String(applicationData.registrationNumber || "").trim();
+    if (!/^\d{9}$/.test(cleanRegNo)) {
+      throw new Error("Please enter a valid 9-digit college registration number.");
+    }
+    if (!applicationData.applicantName?.trim() || !applicationData.applicantEmail?.trim()) {
+      throw new Error("Name and email are required.");
+    }
+
+    // If authenticated and clubId is a MongoDB ObjectId, sync to backend API
+    if (typeof window !== "undefined" && /^[a-f\d]{24}$/i.test(clubId)) {
+      try {
+        const rawAuth = window.sessionStorage.getItem("clubsync_auth_session");
+        const session = rawAuth ? JSON.parse(rawAuth) : null;
+        if (session?.accessToken) {
+          const res = await fetch(
+            `${API_BASE_URL.replace(/\/v1$/, "")}/membership/${clubId}/join`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${session.accessToken}`,
+              },
+              body: JSON.stringify({
+                ...applicationData,
+                registrationNumber: cleanRegNo,
+              }),
+            }
+          );
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => null);
+            throw new Error(errJson?.message || "Failed to submit membership request.");
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message !== "Failed to fetch") {
+          throw err;
+        }
+      }
+    }
+
+    const existingIdx = store.memberships.findIndex(
+      (m) => m.userId === uid && m.clubId === clubId
+    );
+    if (existingIdx >= 0 && store.memberships[existingIdx].status !== "rejected") {
+      throw new Error("You have already applied to or joined this club.");
+    }
+
+    const membership = {
+      _id: `mem_${Date.now()}`,
+      userId: uid,
+      clubId,
+      requestedRole: applicationData.requestedRole || "member",
+      role: null,
+      status: "pending",
+      applicantName: applicationData.applicantName.trim(),
+      applicantEmail: applicationData.applicantEmail.trim().toLowerCase(),
+      registrationNumber: cleanRegNo,
+      department: applicationData.department?.trim() || "",
+      year: applicationData.year?.trim() || "",
+      phone: applicationData.phone?.trim() || "",
+      preferredWing: applicationData.preferredWing?.trim() || "",
+      motivation: applicationData.motivation?.trim() || "",
+      portfolioUrl: applicationData.portfolioUrl?.trim() || "",
+      joinedAt: new Date().toISOString(),
+    };
+
+    if (existingIdx >= 0) {
+      store.memberships[existingIdx] = membership;
+    } else {
+      store.memberships.push(membership);
+    }
+
+    store.notifications.unshift({
+      _id: `not_${Date.now()}`,
+      userId: uid,
+      type: "system",
+      title: `Application submitted: ${club.name}`,
+      message: `Your request as ${membership.requestedRole} is pending Club Admin approval.`,
+      link: `/clubs/${club.slug}`,
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
+
+    saveStore(store);
+    return { membership, club };
+  },
+
+  async leaveOrWithdrawClub(clubId) {
+    const store = getStore();
+    const uid = store.currentUserId;
+    const idx = store.memberships.findIndex(
+      (m) => m.userId === uid && m.clubId === clubId
+    );
+    const club = store.clubs.find((c) => c._id === clubId);
+    if (idx === -1) return { removed: false, club };
+
+    const existing = store.memberships[idx];
+
+    if (typeof window !== "undefined" && /^[a-f\d]{24}$/i.test(clubId)) {
+      try {
+        const rawAuth = window.sessionStorage.getItem("clubsync_auth_session");
+        const session = rawAuth ? JSON.parse(rawAuth) : null;
+        if (session?.accessToken) {
+          await fetch(
+            `${API_BASE_URL.replace(/\/v1$/, "")}/membership/${clubId}/leave`,
+            {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${session.accessToken}` },
+            }
+          );
+        }
+      } catch {
+        // Ignore network errors when backend is unavailable for local club IDs
+      }
+    }
+
+    store.memberships.splice(idx, 1);
+    if (existing.status === "active" && club && club.followersCount > 0) {
+      club.followersCount -= 1;
+    }
+    saveStore(store);
+    return { removed: true, wasPending: existing.status === "pending", club };
+  },
+
+  getPendingMembershipRequests(clubId) {
+    const store = getStore();
+    return store.memberships
+      .filter((m) => m.status === "pending" && (!clubId || m.clubId === clubId))
+      .map((m) => {
+        const applicant = store.users.find((u) => u._id === m.userId);
+        const club = store.clubs.find((c) => c._id === m.clubId);
+        return {
+          ...m,
+          applicantName: m.applicantName || applicant?.name || "SGT Student",
+          applicantEmail: m.applicantEmail || applicant?.email || "",
+          registrationNumber:
+            m.registrationNumber || applicant?.registrationNumber || applicant?.rollNo || "",
+          department: m.department || applicant?.department || "",
+          year: m.year || applicant?.year || "",
+          clubName: club?.name || "SGT Club",
+        };
+      })
+      .sort((a, b) => new Date(b.joinedAt) - new Date(a.joinedAt));
+  },
+
+  reviewMembershipRequest(membershipId, decision) {
+    const store = getStore();
+    const m = store.memberships.find((item) => item._id === membershipId);
+    if (!m) return null;
+    const club = store.clubs.find((c) => c._id === m.clubId);
+
+    if (decision === "active") {
+      m.status = "active";
+      m.role = m.requestedRole || "member";
+      m.reviewedAt = new Date().toISOString();
+      if (club) club.followersCount += 1;
+      store.notifications.unshift({
+        _id: `not_${Date.now()}`,
+        userId: m.userId,
+        type: "match",
+        title: `Approved: Welcome to ${club?.name || "the club"}!`,
+        message: `Your membership request (${m.role}) has been approved by the Club Admin.`,
+        link: club ? `/clubs/${club.slug}` : "/my-space",
+        read: false,
+        createdAt: new Date().toISOString(),
+      });
+    } else {
+      m.status = "rejected";
+      m.role = null;
+      m.reviewedAt = new Date().toISOString();
+      store.notifications.unshift({
+        _id: `not_${Date.now()}`,
+        userId: m.userId,
+        type: "system",
+        title: `Membership update: ${club?.name || "Club"}`,
+        message: `Your application to ${club?.name || "the club"} was declined by the Club Admin.`,
+        link: club ? `/clubs/${club.slug}` : "/clubs",
+        read: false,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    saveStore(store);
+    return m;
   },
 
   toggleFollowClub(clubId) {
@@ -331,20 +531,23 @@ export const api = {
     const club = store.clubs.find((c) => c._id === clubId);
     let following = false;
     if (idx >= 0) {
+      const existing = store.memberships[idx];
       store.memberships.splice(idx, 1);
-      if (club && club.followersCount > 0) club.followersCount -= 1;
+      if (existing.status === "active" && club && club.followersCount > 0) {
+        club.followersCount -= 1;
+      }
       following = false;
     } else {
       store.memberships.push({
         _id: `mem_${Date.now()}`,
         userId: uid,
         clubId,
-        role: "member",
-        status: "active",
+        requestedRole: "member",
+        role: null,
+        status: "pending",
         joinedAt: new Date().toISOString(),
       });
-      if (club) club.followersCount += 1;
-      following = true;
+      following = false;
     }
     saveStore(store);
     return { following, club };

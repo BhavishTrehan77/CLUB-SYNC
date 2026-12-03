@@ -14,6 +14,9 @@ import {
   Upload,
   MessageCircle,
   Instagram,
+  Check,
+  X,
+  UserCheck,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { api } from "../lib/api";
@@ -32,14 +35,35 @@ const SGT_VENUES = [
 ];
 
 export default function ClubAdminPage() {
-  const { user, clubs, events, announcements, syncAll, addToast } = useApp();
+  const {
+    user,
+    clubs,
+    events,
+    announcements,
+    memberships,
+    reviewMembershipRequest,
+    syncAll,
+    addToast,
+  } = useApp();
 
   const managedClub =
     clubs.find((c) => c._id === user.managedClubId) ||
-    clubs.find((c) => c._id === "club_03") ||
+    clubs.find((c) => c._id === "club_05") ||
     clubs[0];
 
-  const [tab, setTab] = useState("profile");
+  const [tab, setTab] = useState("requests");
+
+  const pendingRequests = useMemo(
+    () => api.getPendingMembershipRequests(managedClub?._id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [managedClub?._id, memberships]
+  );
+
+  const allPendingRequests = useMemo(
+    () => api.getPendingMembershipRequests(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [memberships]
+  );
 
   const [profile, setProfile] = useState({
     name: managedClub?.name || "",
@@ -210,6 +234,11 @@ export default function ClubAdminPage() {
 
         <div className="flex flex-wrap gap-2">
           {[
+            {
+              id: "requests",
+              label: `Requests (${pendingRequests.length})`,
+              icon: UserCheck,
+            },
             { id: "profile", label: "Profile + Preview", icon: Eye },
             { id: "events", label: "Events", icon: Calendar },
             { id: "announcements", label: "Bulletins", icon: Megaphone },
@@ -233,6 +262,148 @@ export default function ClubAdminPage() {
           })}
         </div>
       </div>
+
+      {/* TAB 0: MEMBERSHIP APPROVAL REQUESTS */}
+      {tab === "requests" && (
+        <div className="space-y-6">
+          <div className="editorial-card p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4 mb-5">
+              <div>
+                <h2 className="font-display text-xl font-bold text-[var(--ink-heading)]">
+                  Pending Membership Requests — {managedClub?.name}
+                </h2>
+                <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                  Review student applications, 9-digit registration numbers, and requested roles before approving.
+                </p>
+              </div>
+              <span className="stamp-badge bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30">
+                {pendingRequests.length} pending for this club
+              </span>
+            </div>
+
+            {pendingRequests.length === 0 ? (
+              <div className="py-8 text-center text-sm text-[var(--ink-muted)]">
+                No pending membership requests for {managedClub?.name} right now.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {pendingRequests.map((req) => (
+                  <div
+                    key={req._id}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display font-bold text-base text-[var(--ink-heading)]">
+                          {req.applicantName}
+                        </span>
+                        <span className="rounded-full bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink)]">
+                          Reg. No: {req.registrationNumber || "N/A"}
+                        </span>
+                        <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold capitalize">
+                          Role: {req.requestedRole || "member"}
+                        </span>
+                        {req.preferredWing && (
+                          <span className="rounded-full bg-[var(--surface)] border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                            Wing: {req.preferredWing}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xs text-[var(--ink-muted)] flex flex-wrap gap-x-3 gap-y-1">
+                        <span>{req.applicantEmail}</span>
+                        {req.department && <span>· {req.department}</span>}
+                        {req.year && <span>· {req.year}</span>}
+                        {req.phone && <span>· WhatsApp: {req.phone}</span>}
+                      </div>
+
+                      {req.motivation && (
+                        <p className="text-sm text-[var(--ink)] leading-relaxed pt-1">
+                          &ldquo;{req.motivation}&rdquo;
+                        </p>
+                      )}
+
+                      {req.portfolioUrl && (
+                        <a
+                          href={req.portfolioUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-block text-xs font-semibold text-[var(--accent-highlight)] hover:underline pt-0.5"
+                        >
+                          View portfolio / sample work →
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => reviewMembershipRequest(req._id, "active")}
+                        className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" /> Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => reviewMembershipRequest(req._id, "rejected")}
+                        className="editorial-btn bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30 px-4 py-2 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" /> Decline
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {allPendingRequests.length > pendingRequests.length && (
+            <div className="editorial-card p-6">
+              <h3 className="font-display text-lg font-bold text-[var(--ink-heading)] mb-3">
+                Other Campus Club Requests ({allPendingRequests.length - pendingRequests.length})
+              </h3>
+              <div className="space-y-3">
+                {allPendingRequests
+                  .filter((r) => r.clubId !== managedClub?._id)
+                  .map((req) => (
+                    <div
+                      key={req._id}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[var(--accent-highlight)]">
+                          {req.clubName} · {req.requestedRole || "member"}
+                        </div>
+                        <div className="font-display font-bold text-sm text-[var(--ink)]">
+                          {req.applicantName} (Reg. {req.registrationNumber || "N/A"})
+                        </div>
+                        <div className="text-xs text-[var(--ink-muted)] truncate">
+                          {req.applicantEmail} · {req.department} {req.year}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => reviewMembershipRequest(req._id, "active")}
+                          className="editorial-btn bg-[var(--emerald)] text-white border-[var(--emerald)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => reviewMembershipRequest(req._id, "rejected")}
+                          className="editorial-btn bg-[var(--rose-soft)] text-[var(--rose-ink)] border-[var(--rose)]/30 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: PROFILE EDITOR + LIVE PREVIEW */}
       {tab === "profile" && (
