@@ -1,127 +1,96 @@
+const {
+    createClub,
+    GetMyClub,
+    GetAllClubs,
+    getApprovedClubById,
+    getApprovedClubBySlug,
+    getPendingClubs,
+    updateClub
+} = require("../services/club.service.js");
+const { asyncHandler } = require("../config/env.js");
 
-
-const mongoose=require("mongoose");
-
-const { createClub, GetMyClub, GetAllClubs , getApprovedClubById , getPendingClubs} = require("../services/club.service.js");
-
-
-const createClubController = async (req, res) => {
-  try {
+const createClubController = asyncHandler(async (req, res) => {
     const club = await createClub(req.body, req.user.id);
 
     return res.status(201).json({
-      success: true,
-      message: "Club application submitted successfully",
-      club
+        success: true,
+        message: "Club application submitted successfully.",
+        club
     });
+});
 
-  } catch (error) {
-    console.error("Create club error:", error);
+const getClubById = asyncHandler(async (req, res) => {
+    const club = await getApprovedClubById(req.params.clubId);
 
-    return res.status(500).json({
-      success: false,
-      message: "Failed to create club"
+    return res.status(200).json({
+        success: true,
+        message: "Club fetched successfully.",
+        club
     });
-  }
+});
+
+const getClubBySlug = asyncHandler(async (req, res) => {
+    const club = await getApprovedClubBySlug(req.params.slug);
+
+    return res.status(200).json({
+        success: true,
+        message: "Club fetched successfully.",
+        club
+    });
+});
+
+const getpendingClubs = asyncHandler(async (req, res) => {
+    const { page, limit } = req.query;
+    const result = await getPendingClubs({ page, limit });
+
+    return res.status(200).json({
+        success: true,
+        message: "Pending clubs fetched successfully.",
+        count: result.clubs.length,
+        pagination: result.pagination,
+        clubs: result.clubs
+    });
+});
+
+const GetMyController = asyncHandler(async (req, res) => {
+    const response = await GetMyClub(req.user.id, req.user.role);
+
+    return res.status(200).json({
+        success: true,
+        count: response.length,
+        response
+    });
+});
+
+const GetAllClubController = asyncHandler(async (req, res) => {
+    const { search, category, recruiting, page, limit } = req.query;
+    const result = await GetAllClubs({ search, category, recruiting, page, limit });
+
+    return res.status(200).json({
+        success: true,
+        count: result.clubs.length,
+        pagination: result.pagination,
+        response: result.clubs,
+        clubs: result.clubs
+    });
+});
+
+const updateClubController = asyncHandler(async (req, res) => {
+    const club = await updateClub(req.params.clubId, req.body);
+
+    return res.status(200).json({
+        success: true,
+        message: "Club updated successfully.",
+        club
+    });
+});
+
+module.exports = {
+    createClubController,
+    GetMyController,
+    GetAllClubController,
+    getClubById,
+    getClubBySlug,
+    getpendingClubs,
+    updateClubController
 };
-
-
-const getClubById = async (req, res) => {
-    try {
-        const { clubId } = req.params;
-
-        // Validate MongoDB ObjectId
-        if (!mongoose.Types.ObjectId.isValid(clubId)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid club ID"
-            });
-        }
-
-        const club = await getApprovedClubById(clubId);
-
-        if (!club) {
-            return res.status(404).json({
-                success: false,
-                message: "Club not found"
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: "Club fetched successfully",
-            club
-        });
-
-    } catch (error) {
-        console.error("Get club error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch club"
-        });
-    }
-};
-
-const getpendingClubs = async (req, res) => {
-    try {
-        const clubs = await getPendingClubs();
-
-        return res.status(200).json({
-            success: true,
-            message: "Pending clubs fetched successfully",
-            count: clubs.length,
-            clubs
-        });
-
-    } catch (error) {
-        console.error("Get pending clubs error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Failed to fetch pending clubs"
-        });
-    }
-};
-
-
-
-
-
-
-
-
-const GetMyController=async(req,resp)=>{
-  try{
-    const response=await GetMyClub(req.user.id)
-     return resp.status(200).json({
-            success: true,
-            count: response.length,
-            response
-        });
-  }catch(err){
-    resp.json({
-      success:false,
-      message:err.message
-    })
-  }
-}
-
-const GetAllClubController=async(req,resp)=>{
-  try{
-    const response=await GetAllClubs()
-      return resp.status(200).json({
-            success: true,
-            count: response.length,
-            response
-        });
-  }catch(err){
-    resp.json({
-      success:false,
-      message:err.message
-    })
-  }
-}
-
-module.exports = {createClubController,GetMyController,GetAllClubController, getClubById , getpendingClubs};
-

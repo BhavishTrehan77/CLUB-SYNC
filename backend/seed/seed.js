@@ -365,7 +365,8 @@ const seedDatabase = async () => {
 
             bookmarks.push({
                 userId: user._id,
-                eventId: event._id
+                targetType: "event",
+                targetId: event._id
             });
         }
 

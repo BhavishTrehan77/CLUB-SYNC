@@ -16,6 +16,7 @@ const eventRoutes = require("./routes/event.route");
 const joinRoutes = require("./routes/membership.route");
 const RegisterRoutes = require("./routes/registration.route");
 const adminMembershipRoutes = require("./routes/admin.membership.route");
+const bookmarkRoutes = require("./routes/bookmark.route");
 
 const config = loadEnvConfig();
 const app = express();
@@ -75,6 +76,7 @@ app.use("/api/clubs", clubRoutes);
 app.use("/api/membership", joinRoutes);
 app.use("/api/register", RegisterRoutes);
 app.use("/api/membership/admin", adminMembershipRoutes);
+app.use("/api/bookmarks", bookmarkRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
