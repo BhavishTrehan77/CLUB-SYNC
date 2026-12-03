@@ -61,16 +61,22 @@ const createServiceError = (message, statusCode) => {
 
 const RegisterUser = async (data) => {
     try {
-        const { name, email, password } = data || {};
+        const { name, email, password, registrationNumber } = data || {};
+        const cleanRegNo = typeof registrationNumber === "string" ? registrationNumber.trim() : "";
+
         if (
             typeof name !== "string" ||
             typeof email !== "string" ||
             typeof password !== "string" ||
             !name.trim() ||
             !email.trim() ||
-            !password
+            !password ||
+            !cleanRegNo
         ) {
-            throw createServiceError("Name, email, and password are required.", 400);
+            throw createServiceError("Name, email, 9-digit registration number, and password are required.", 400);
+        }
+        if (!/^\d{9}$/.test(cleanRegNo)) {
+            throw createServiceError("College registration number must be exactly 9 digits.", 400);
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
             throw createServiceError("Enter a valid email address.", 400);
@@ -83,6 +89,7 @@ const RegisterUser = async (data) => {
             name: name.trim(),
             email: email.trim().toLowerCase(),
             password,
+            registrationNumber: cleanRegNo,
             role: "student"
         });
 

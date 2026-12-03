@@ -26,7 +26,7 @@ export default function ClubCard({ club }) {
           className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"
         />
         <span className="absolute top-3 left-3 rounded-full bg-[var(--surface)]/95 backdrop-blur-xs border border-[var(--border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)] z-10">
-          {club.category}
+          {club.specialty || club.category}
         </span>
         {club.isRecruiting && (
           <span className="absolute bottom-3 left-3 rounded-full bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border border-[var(--emerald)]/30 px-2.5 py-0.5 text-[11px] font-semibold z-10">

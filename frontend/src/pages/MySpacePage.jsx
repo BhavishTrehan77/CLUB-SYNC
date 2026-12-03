@@ -115,18 +115,23 @@ export default function MySpacePage() {
                   <span className="stamp-badge bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]">
                     {user.department || "SGT University"} · {user.year || "Student"}
                   </span>
-                  {user.rollNo && (
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">
-                      ID: {user.rollNo}
-                    </span>
-                  )}
+                  <span className="stamp-badge bg-[var(--surface)] text-[var(--ink-heading)] border-[var(--border-strong)] font-bold">
+                    Reg. No: {user.registrationNumber || user.rollNo || "Not linked"}
+                  </span>
                 </div>
                 <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[var(--ink-heading)]">
                   {user.name}&apos;s Space
                 </h1>
-                <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-0.5">
-                  {user.email}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-[var(--ink-muted)] mt-1">
+                  <span>{user.email}</span>
+                  <span>·</span>
+                  <span>
+                    Registration Number:{" "}
+                    <strong className="text-[var(--ink)] font-semibold">
+                      {user.registrationNumber || user.rollNo || "Not linked"}
+                    </strong>
+                  </span>
+                </div>
               </div>
             </div>
 

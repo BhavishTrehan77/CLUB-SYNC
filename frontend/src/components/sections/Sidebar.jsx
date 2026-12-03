@@ -177,7 +177,7 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
                 {user.name}
               </div>
               <div className="text-[11px] text-[var(--ink-muted)] truncate mt-0.5">
-                {user.year || "Student"} · {(user.department || "SGT").replace("B.Tech ", "")}
+                Reg. No: {user.registrationNumber || user.rollNo || "Not linked"}
               </div>
             </div>
           </div>
