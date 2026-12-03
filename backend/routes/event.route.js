@@ -21,4 +21,6 @@ router.patch("/:eventId",AuthMiddleware,Rbac("club_admin" , "super_admin") ,upda
 
 router.delete("/:eventId",AuthMiddleware,Rbac("club_admin" , "super_admin") ,deleteEventController)
 
+
+
 module.exports=router
