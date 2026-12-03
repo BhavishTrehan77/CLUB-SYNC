@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import { AppProvider, useApp } from "./context/AppContext";
 import { useLenisScroll } from "./hooks/useLenisScroll";
@@ -28,12 +28,37 @@ import AiScoutPage from "./pages/AiScoutPage";
 import ClubAdminPage from "./pages/ClubAdminPage";
 import SuperAdminPage from "./pages/SuperAdminPage";
 
+const ENABLE_DEMO_SWITCHER = import.meta.env.VITE_ENABLE_DEMO_SWITCHER === "true";
+
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;
+}
+
+function ProtectedRoute({ allowedRoles = null, children }) {
+  const { isAuthenticated, user, loading } = useApp();
+  const location = useLocation();
+
+  if (loading && isAuthenticated) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16 text-center text-sm text-[var(--ink-muted)]">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/auth" state={{ from: location.pathname }} replace />;
+  }
+
+  if (Array.isArray(allowedRoles) && !allowedRoles.includes(user.role)) {
+    return <Navigate to="/home" replace />;
+  }
+
+  return children;
 }
 
 function AppShell() {
@@ -84,12 +109,47 @@ function AppShell() {
                 <Route path="/clubs/:slug" element={<ClubDetailPage />} />
                 <Route path="/events" element={<EventsListPage />} />
                 <Route path="/events/:slug" element={<EventDetailPage />} />
-                <Route path="/my-space" element={<MySpacePage />} />
-                <Route path="/profile" element={<MySpacePage />} />
-                <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/ai" element={<AiScoutPage />} />
-                <Route path="/club-admin" element={<ClubAdminPage />} />
-                <Route path="/super-admin" element={<SuperAdminPage />} />
+                <Route
+                  path="/my-space"
+                  element={
+                    <ProtectedRoute>
+                      <MySpacePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/profile"
+                  element={
+                    <ProtectedRoute>
+                      <MySpacePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/notifications"
+                  element={
+                    <ProtectedRoute>
+                      <NotificationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/club-admin"
+                  element={
+                    <ProtectedRoute allowedRoles={["club_admin", "super_admin"]}>
+                      <ClubAdminPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/super-admin"
+                  element={
+                    <ProtectedRoute allowedRoles={["super_admin"]}>
+                      <SuperAdminPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route path="*" element={<StudentHomePage />} />
               </Routes>
             </PageTransition>
@@ -97,7 +157,7 @@ function AppShell() {
         </main>
       </div>
 
-      {!isAuthenticated && <DemoRoleSwitcher />}
+      {ENABLE_DEMO_SWITCHER && !isAuthenticated && <DemoRoleSwitcher />}
       <AiAssistantWidget />
       <JoinClubModal />
     </div>

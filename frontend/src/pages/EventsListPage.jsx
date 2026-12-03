@@ -26,26 +26,27 @@ export default function EventsListPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const baseNow = new Date("2026-12-02T00:00:00.000Z");
+    const baseNow = new Date();
 
     return publishedEvents.filter((e) => {
       const matchCat = category === "All" || e.category === category;
+      const price = e.price || 0;
       const matchPrice =
         pricing === "all" ||
-        (pricing === "free" && e.price === 0) ||
-        (pricing === "paid" && e.price > 0);
+        (pricing === "free" && price === 0) ||
+        (pricing === "paid" && price > 0);
       const matchQ =
         !q ||
-        e.title.toLowerCase().includes(q) ||
-        e.venue.toLowerCase().includes(q) ||
-        e.description.toLowerCase().includes(q);
+        (e.title || "").toLowerCase().includes(q) ||
+        (e.venue || "").toLowerCase().includes(q) ||
+        (e.description || "").toLowerCase().includes(q);
 
       const diffDays =
         (new Date(e.startDate).getTime() - baseNow.getTime()) /
         (1000 * 60 * 60 * 24);
       let matchDate = true;
-      if (dateRange === "week") matchDate = diffDays <= 7;
-      else if (dateRange === "two_weeks") matchDate = diffDays <= 14;
+      if (dateRange === "week") matchDate = diffDays >= 0 && diffDays <= 7;
+      else if (dateRange === "two_weeks") matchDate = diffDays >= 0 && diffDays <= 14;
       else if (dateRange === "later") matchDate = diffDays > 14;
 
       return matchCat && matchPrice && matchQ && matchDate;

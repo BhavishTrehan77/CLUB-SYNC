@@ -54,11 +54,11 @@ export default function DiscoverPage() {
       const matchRec = !recruitingOnly || c.isRecruiting;
       const matchQ =
         !q ||
-        c.name.toLowerCase().includes(q) ||
+        (c.name || "").toLowerCase().includes(q) ||
         (c.specialty || "").toLowerCase().includes(q) ||
-        c.tagline.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q) ||
+        (c.tagline || "").toLowerCase().includes(q) ||
+        (c.description || "").toLowerCase().includes(q) ||
+        (c.category || "").toLowerCase().includes(q) ||
         (c.tags || []).some((t) => t.toLowerCase().includes(q));
       return matchCat && matchRec && matchQ;
     });
@@ -70,10 +70,10 @@ export default function DiscoverPage() {
     return publishedEvents
       .filter(
         (e) =>
-          e.title.toLowerCase().includes(q) ||
-          e.description.toLowerCase().includes(q) ||
-          e.venue.toLowerCase().includes(q) ||
-          e.category.toLowerCase().includes(q) ||
+          (e.title || "").toLowerCase().includes(q) ||
+          (e.description || "").toLowerCase().includes(q) ||
+          (e.venue || "").toLowerCase().includes(q) ||
+          (e.category || "").toLowerCase().includes(q) ||
           (e.tags || []).some((t) => t.toLowerCase().includes(q))
       )
       .slice(0, 3);

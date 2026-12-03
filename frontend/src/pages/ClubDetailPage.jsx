@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Users,
@@ -17,10 +17,11 @@ import { useApp } from "../context/AppContext";
 import EventCard from "../components/sections/EventCard";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
-import { formatEventDate } from "../lib/dateUtils";
+import { extractId, formatEventDate } from "../lib/dateUtils";
 
 export default function ClubDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const {
     clubs,
     publishedEvents,
@@ -41,16 +42,16 @@ export default function ClubDetailPage() {
           title="Club not found"
           description="This society may still be awaiting Student Welfare approval or the link is outdated."
           actionLabel="Back to Directory"
-          onAction={() => window.history.back()}
+          onAction={() => navigate("/clubs")}
         />
       </div>
     );
   }
 
-  const membership = memberships.find((m) => m.clubId === club._id);
+  const membership = memberships.find((m) => extractId(m.clubId) === club._id);
   const status = membership?.status; // "active" | "pending" | "rejected" | undefined
-  const saved = savedClubs.some((s) => s.clubId === club._id);
-  const clubEvents = publishedEvents.filter((e) => e.clubId === club._id);
+  const saved = savedClubs.some((s) => extractId(s.targetId || s.clubId) === club._id);
+  const clubEvents = publishedEvents.filter((e) => extractId(e.clubId) === club._id);
   const clubAnnouncements = announcements.filter((a) => a.clubId === club._id);
 
   return (
@@ -212,9 +213,11 @@ export default function ClubDetailPage() {
                   </span>
                 ))}
               </div>
-              <div className="mt-4 pt-4 border-t border-[var(--border)] text-xs text-[var(--ink-muted)]">
-                Active at SGT University, Gurugram since {club.foundedYear}
-              </div>
+              {club.foundedYear && (
+                <div className="mt-4 pt-4 border-t border-[var(--border)] text-xs text-[var(--ink-muted)]">
+                  Active on campus since {club.foundedYear}
+                </div>
+              )}
             </div>
 
             <div className="editorial-card p-6">

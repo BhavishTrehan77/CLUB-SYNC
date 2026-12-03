@@ -48,7 +48,7 @@ const CHAOS_MESSAGES = [
 ];
 
 export default function LandingPage() {
-  const { switchRole, approvedClubs, publishedEvents } = useApp();
+  const { user, isAuthenticated, approvedClubs, publishedEvents } = useApp();
   const navigate = useNavigate();
   const rootRef = useRef(null);
   const [orderedMode, setOrderedMode] = useState(false);
@@ -90,8 +90,15 @@ export default function LandingPage() {
   }, []);
 
   const launchRole = (role, route) => {
-    switchRole(role);
-    navigate(route);
+    if (role === "student") {
+      navigate(route);
+      return;
+    }
+    if (isAuthenticated && (user.role === role || user.role === "super_admin")) {
+      navigate(route);
+      return;
+    }
+    navigate("/auth");
   };
 
   return (

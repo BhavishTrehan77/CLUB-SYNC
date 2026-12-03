@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Users, MapPin, ArrowUpRight, Check, Plus, Bookmark, Clock } from "lucide-react";
 import { useApp } from "../../context/AppContext";
+import { extractId } from "../../lib/dateUtils";
 
 export default function ClubCard({ club }) {
   const {
@@ -11,9 +12,9 @@ export default function ClubCard({ club }) {
     toggleSaveClub,
   } = useApp();
 
-  const membership = memberships.find((m) => m.clubId === club._id);
+  const membership = memberships.find((m) => extractId(m.clubId) === club._id);
   const status = membership?.status; // "active" | "pending" | "rejected" | undefined
-  const saved = savedClubs.some((s) => s.clubId === club._id);
+  const saved = savedClubs.some((s) => extractId(s.targetId || s.clubId) === club._id);
 
   const handleMembershipAction = (e) => {
     e.preventDefault();
@@ -107,7 +108,7 @@ export default function ClubCard({ club }) {
             </div>
             <div className="flex items-center gap-1 truncate">
               <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--accent-highlight)]" />
-              <span className="truncate">{club.meetingSpot.split("—")[0]}</span>
+              <span className="truncate">{(club.meetingSpot || "Campus").split("—")[0]}</span>
             </div>
           </div>
 

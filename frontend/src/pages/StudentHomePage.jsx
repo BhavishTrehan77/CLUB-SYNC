@@ -18,6 +18,7 @@ import { useApp } from "../context/AppContext";
 import Footer from "../components/sections/Footer";
 import { EmptyState } from "../components/ui/EmptyState";
 import {
+  extractId,
   formatEventDate,
   formatEventTime,
   getDeadlineUrgency,
@@ -73,10 +74,10 @@ export default function StudentHomePage() {
     const matchedClubs = approvedClubs
       .filter(
         (c) =>
-          c.name.toLowerCase().includes(q) ||
+          (c.name || "").toLowerCase().includes(q) ||
           (c.specialty || "").toLowerCase().includes(q) ||
-          c.category.toLowerCase().includes(q) ||
-          c.tagline.toLowerCase().includes(q) ||
+          (c.category || "").toLowerCase().includes(q) ||
+          (c.tagline || "").toLowerCase().includes(q) ||
           (c.tags || []).some((t) => t.toLowerCase().includes(q))
       )
       .slice(0, 3);
@@ -120,10 +121,12 @@ export default function StudentHomePage() {
   const upcomingEvents = useMemo(() => publishedEvents.slice(0, 4), [publishedEvents]);
   const activeEvent = upcomingEvents[featuredEventIdx] || upcomingEvents[0] || null;
   const activeEventClub = activeEvent
-    ? approvedClubs.find((c) => c._id === activeEvent.clubId)
+    ? approvedClubs.find((c) => c._id === extractId(activeEvent.clubId))
     : null;
   const isActiveRegistered = activeEvent
-    ? registrations.some((r) => r.eventId === activeEvent._id && r.status !== "cancelled")
+    ? registrations.some(
+        (r) => extractId(r.eventId) === activeEvent._id && r.status !== "cancelled"
+      )
     : false;
   const activeEventUrgency = activeEvent
     ? getDeadlineUrgency(activeEvent.registrationDeadline || activeEvent.startDate)
@@ -653,7 +656,7 @@ export default function StudentHomePage() {
                       <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
                         {activeEventUrgency?.urgent
                           ? activeEventUrgency.label
-                          : `${activeEvent.registrationsCount}/${activeEvent.capacity} seats filled`}
+                          : `${activeEvent.registrationsCount || 0}/${activeEvent.capacity || "∞"} seats filled`}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -828,11 +831,13 @@ export default function StudentHomePage() {
 
             <div className="space-y-3">
               {personalizedEvents.map((evt) => {
-                const club = approvedClubs.find((c) => c._id === evt.clubId);
+                const club = approvedClubs.find((c) => c._id === extractId(evt.clubId));
                 const registered = registrations.some(
-                  (r) => r.eventId === evt._id && r.status !== "cancelled"
+                  (r) => extractId(r.eventId) === evt._id && r.status !== "cancelled"
                 );
-                const bookmarked = bookmarks.some((b) => b.eventId === evt._id);
+                const bookmarked = bookmarks.some(
+                  (b) => extractId(b.targetId || b.eventId) === evt._id
+                );
                 return (
                   <div
                     key={evt._id}

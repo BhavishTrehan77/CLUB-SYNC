@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Bookmark, Calendar, MapPin, Check, Ticket } from "lucide-react";
 import { useApp } from "../../context/AppContext";
-import { formatEventDate, formatEventTime, getDeadlineUrgency } from "../../lib/dateUtils";
+import { extractId, formatEventDate, formatEventTime, getDeadlineUrgency } from "../../lib/dateUtils";
 import { getEventTypePillStyle } from "../../lib/tagStyles";
 
 export default function EventCard({ event, compact = false }) {
@@ -13,11 +13,18 @@ export default function EventCard({ event, compact = false }) {
     toggleBookmark,
   } = useApp();
 
-  const club = clubs.find((c) => c._id === event.clubId);
+  const club =
+    (typeof event.clubId === "object" && event.clubId) ||
+    clubs.find((c) => c._id === extractId(event.clubId));
   const registered = registrations.some(
-    (r) => r.eventId === event._id && r.status !== "cancelled"
+    (r) => extractId(r.eventId) === event._id && r.status !== "cancelled"
   );
-  const bookmarked = bookmarks.some((b) => b.eventId === event._id);
+  const bookmarked = bookmarks.some(
+    (b) => extractId(b.targetId || b.eventId) === event._id
+  );
+  const regCount = event.registrationsCount || 0;
+  const capacity = event.capacity || 0;
+  const isFull = capacity > 0 && regCount >= capacity;
   const urgency = getDeadlineUrgency(event.registrationDeadline || event.startDate);
   const tagStyle = getEventTypePillStyle(event.category);
 
@@ -44,7 +51,7 @@ export default function EventCard({ event, compact = false }) {
           </div>
 
           <div className="absolute top-3 right-3 flex items-center gap-1.5">
-            {event.price === 0 ? (
+            {(event.price || 0) === 0 ? (
               <span className="rounded-full border border-[var(--emerald)]/30 bg-[var(--emerald-soft)] text-[var(--emerald-ink)] px-2.5 py-0.5 text-[11px] font-semibold">
                 Free
               </span>
@@ -117,7 +124,8 @@ export default function EventCard({ event, compact = false }) {
 
         <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
           <div className="text-xs text-[var(--ink-muted)]">
-            <strong className="text-[var(--ink)]">{event.registrationsCount}</strong>/{event.capacity} seats
+            <strong className="text-[var(--ink)]">{regCount}</strong>
+            {capacity > 0 ? `/${capacity} seats` : " registered"}
           </div>
 
           {event.registrationRequired === false ? (
@@ -130,8 +138,9 @@ export default function EventCard({ event, compact = false }) {
           ) : (
             <button
               type="button"
+              disabled={!registered && (isFull || urgency.closed)}
               onClick={() => toggleRegister(event._id)}
-              className={`editorial-btn px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+              className={`editorial-btn px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
                 registered
                   ? "bg-[var(--emerald)] text-white border-[var(--emerald)]"
                   : "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)]"
@@ -141,6 +150,10 @@ export default function EventCard({ event, compact = false }) {
                 <>
                   <Check className="w-3.5 h-3.5" /> Registered
                 </>
+              ) : urgency.closed ? (
+                "Closed"
+              ) : isFull ? (
+                "Full"
               ) : (
                 <>
                   <Ticket className="w-3.5 h-3.5" /> Register
