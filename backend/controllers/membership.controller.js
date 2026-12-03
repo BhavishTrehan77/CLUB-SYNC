@@ -1,9 +1,10 @@
 const mongoose = require("mongoose");
-const { joinClub  , getMyClubs , leaveClub} = require("../services/membership.service.js");
+const { joinClub  , getMyClubs , leaveClub , getAllPendingRequests , approveMembershipRequest , rejectMembershipRequest} = require("../services/membership.service.js");
 
 const joinClubController = async (req, res) => {
     try {
         const { clubId } = req.params;
+        const { requestedRole } = req.body;
         const userId = req.user.id;
 
         // Validate club ID
@@ -22,7 +23,7 @@ const joinClubController = async (req, res) => {
             });
         }
 
-        const membership = await joinClub(clubId, userId);
+        const membership = await joinClub(clubId, userId , requestedRole);
 
         return res.status(201).json({
             success: true,
@@ -31,6 +32,12 @@ const joinClubController = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.message === "INVALID_REQUESTED_ROLE") {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid requested position"
+    });
+}
 
         if (error.message === "CLUB_NOT_FOUND") {
             return res.status(404).json({
@@ -133,4 +140,145 @@ const leaveClubController = async (req, res) => {
 
 
 
-module.exports = { joinClubController  , getMyClubsController , leaveClubController};
+const getAllPendingRequestsController = async (req, res) => {
+    try {
+        if (req.user.role !== "club_admin" &&req.user.role !== "super_admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Only club admins can view membership applications"
+            });
+        }
+
+        const requests = await getAllPendingRequests();
+
+        return res.status(200).json({
+            success: true,
+            count: requests.length,
+            requests
+        });
+
+    } catch (error) {
+        console.error("Get pending applications error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch membership applications"
+        });
+    }
+};
+
+
+
+const approveMembershipController = async (req, res) => {
+    try {
+        if (req.user.role !== "club_admin" && req.user.role !== "super_admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Only club admins can approve applications"
+            });
+        }
+
+        const { membershipId } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(membershipId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid membership ID"
+            });
+        }
+
+        const membership = await approveMembershipRequest(
+            membershipId,
+            req.user.id
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Membership application approved successfully",
+            membership
+        });
+
+    } catch (error) {
+        if (error.message === "REQUEST_NOT_FOUND") {
+            return res.status(404).json({
+                success: false,
+                message: "Pending membership application not found"
+            });
+        }
+
+        if (error.message === "REQUEST_ALREADY_PROCESSED") {
+            return res.status(409).json({
+                success: false,
+                message: "This application has already been processed"
+            });
+        }
+
+        // MongoDB duplicate key error: another active president exists
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This club already has an active president"
+            });
+        }
+
+        console.error("Approve membership error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to approve membership application"
+        });
+    }
+};
+
+
+
+const rejectMembershipController = async (req, res) => {
+    try {
+        if (req.user.role !== "club_admin" && req.user.role !== "super_admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Only club admins can reject applications"
+            });
+        }
+
+        const { membershipId } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(membershipId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid membership ID"
+            });
+        }
+
+        const membership = await rejectMembershipRequest(
+            membershipId,
+            req.user.id
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Membership application rejected successfully",
+            membership
+        });
+
+    } catch (error) {
+        if (error.message === "REQUEST_NOT_FOUND_OR_PROCESSED") {
+            return res.status(404).json({
+                success: false,
+                message: "Pending membership application not found or already processed"
+            });
+        }
+
+        console.error("Reject membership error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to reject membership application"
+        });
+    }
+};
+
+
+
+
+module.exports = { joinClubController  , getMyClubsController , leaveClubController , getAllPendingRequestsController , approveMembershipController , rejectMembershipController};
