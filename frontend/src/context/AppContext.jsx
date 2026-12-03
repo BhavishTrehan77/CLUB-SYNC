@@ -103,6 +103,10 @@ export function AppProvider({ children }) {
     window.sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(nextSession));
     setAuthSession(nextSession);
     setUser(authenticatedUser);
+    setRegistrations([...api.getRegistrations(authenticatedUser._id)]);
+    setBookmarks([...api.getBookmarks(authenticatedUser._id)]);
+    setSavedClubs([...api.getSavedClubs(authenticatedUser._id)]);
+    setMemberships([...api.getMemberships(authenticatedUser._id)]);
     return authenticatedUser;
   }, []);
 

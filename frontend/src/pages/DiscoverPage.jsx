@@ -55,6 +55,7 @@ export default function DiscoverPage() {
       const matchQ =
         !q ||
         c.name.toLowerCase().includes(q) ||
+        (c.specialty || "").toLowerCase().includes(q) ||
         c.tagline.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q) ||

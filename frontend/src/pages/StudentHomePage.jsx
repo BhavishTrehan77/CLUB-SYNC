@@ -25,13 +25,11 @@ import {
 
 const CLUB_FILTER_CATEGORIES = [
   "All",
-  "Technology",
   "Cultural",
   "Arts & Photography",
   "Literary",
   "Social Impact",
-  "Entrepreneurship",
-  "Sports",
+  "Academic",
 ];
 
 function FourPointStar({ className = "w-4 h-4" }) {
@@ -76,6 +74,7 @@ export default function StudentHomePage() {
       .filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
+          (c.specialty || "").toLowerCase().includes(q) ||
           c.category.toLowerCase().includes(q) ||
           c.tagline.toLowerCase().includes(q) ||
           (c.tags || []).some((t) => t.toLowerCase().includes(q))
@@ -413,24 +412,24 @@ export default function StudentHomePage() {
                     <div
                       className={`relative w-full h-full overflow-hidden shadow-lg transition-all duration-500 ${
                         theme === "ink"
-                          ? "rounded-[48%_52%_44%_56%/54%_42%_58%_46%] border border-white/15 opacity-55 mix-blend-lighten"
+                          ? "rounded-[48%_52%_44%_56%/54%_42%_58%_46%] border border-white/25 opacity-85"
                           : "rounded-[54%_46%_48%_52%/42%_54%_46%_58%] border border-white/60"
                       }`}
                     >
                       <img
                         src="/sgt-campus.jpg"
                         alt="SGT University campus courtyard and main academic block"
-                        className="w-full h-full object-cover object-center scale-[1.03]"
+                        className="w-full h-full object-cover object-center"
                       />
                       {theme === "paper" ? (
                         <div
                           aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-tr from-[#FAF6F2]/30 via-transparent to-[#F6DFD2]/20"
+                          className="absolute inset-0 bg-gradient-to-tr from-[#FAF6F2]/25 via-transparent to-[#F6DFD2]/15"
                         />
                       ) : (
                         <div
                           aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-tr from-[#0B0A12]/70 via-[#8B5CF6]/20 to-transparent"
+                          className="absolute inset-0 bg-gradient-to-tr from-[#0B0A12]/45 via-[#8B5CF6]/15 to-transparent"
                         />
                       )}
                     </div>
@@ -534,7 +533,7 @@ export default function StudentHomePage() {
                               {club.name}
                             </div>
                             <div className="text-[11px] text-white/75 truncate mt-0.5">
-                              {club.category}
+                              {club.specialty || club.category}
                             </div>
                           </div>
                           <span className="w-7 h-7 rounded-full border border-white/45 bg-white/10 backdrop-blur-xs text-white flex items-center justify-center shrink-0 group-hover:bg-white group-hover:text-black transition-colors">

@@ -6,10 +6,10 @@ import { useApp } from "../../context/AppContext";
 import { formatEventDate } from "../../lib/dateUtils";
 
 const SUGGESTIONS = [
-  "I like design, what can I join?",
+  "I love art, painting & photography",
   "Free events this week",
-  "Coding & AI hackathons",
-  "Music & dance auditions",
+  "MUN, debate & poetry clubs",
+  "Music, dance & theatre auditions",
 ];
 
 function StreamingText({ text }) {

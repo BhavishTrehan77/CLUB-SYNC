@@ -16,7 +16,7 @@ import {
   INITIAL_MODERATION_QUEUE,
 } from "../data/notifications";
 
-const STORAGE_KEY = "clubsync_sgt_store_v7";
+const STORAGE_KEY = "clubsync_sgt_store_v8";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "/api/v1"
 ).replace(/\/$/, "");
@@ -115,8 +115,8 @@ export const api = {
     return requestAuthApi("/login", { email, password });
   },
 
-  registerAccount({ name, email, password }) {
-    return requestAuthApi("/Register", { name, email, password });
+  registerAccount({ name, email, password, registrationNumber }) {
+    return requestAuthApi("/Register", { name, email, password, registrationNumber });
   },
 
   requestPasswordReset(email) {
@@ -138,22 +138,55 @@ export const api = {
 
   setCurrentUser(user) {
     const store = getStore();
+    const normalizedEmail = user.email ? String(user.email).trim().toLowerCase() : "";
+    const existingIndex = store.users.findIndex(
+      (storedUser) =>
+        storedUser._id === user._id ||
+        (normalizedEmail && storedUser.email?.toLowerCase() === normalizedEmail)
+    );
+    const existingUser = existingIndex >= 0 ? store.users[existingIndex] : null;
+    let cachedRegNo = "";
+    if (typeof window !== "undefined" && normalizedEmail) {
+      try {
+        const regMap = JSON.parse(window.localStorage.getItem("clubsync_regno_map") || "{}");
+        cachedRegNo = regMap[normalizedEmail] || "";
+      } catch {
+        cachedRegNo = "";
+      }
+    }
+    const regNo =
+      user.registrationNumber ||
+      user.rollNo ||
+      existingUser?.registrationNumber ||
+      existingUser?.rollNo ||
+      cachedRegNo ||
+      "";
+    if (typeof window !== "undefined" && normalizedEmail && regNo) {
+      try {
+        const regMap = JSON.parse(window.localStorage.getItem("clubsync_regno_map") || "{}");
+        regMap[normalizedEmail] = regNo;
+        window.localStorage.setItem("clubsync_regno_map", JSON.stringify(regMap));
+      } catch {
+        // Ignore storage quota issues
+      }
+    }
     const currentUser = {
+      ...existingUser,
       ...user,
-      department: user.department || "SGT Student",
-      year: user.year || "Campus Pass",
-      interests: user.interests || ["Design", "Coding"],
+      registrationNumber: regNo,
+      rollNo: regNo,
+      department: user.department || existingUser?.department || "SGT Student",
+      year: user.year || existingUser?.year || "Campus Pass",
+      interests: user.interests || existingUser?.interests || ["Photography", "Art", "Music"],
       avatarInitials:
         user.avatarInitials ||
+        existingUser?.avatarInitials ||
         user.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
-      avatarColor: user.avatarColor || "#EEF0FF",
+      avatarColor: user.avatarColor || existingUser?.avatarColor || "#EFE3DC",
     };
-    const userIndex = store.users.findIndex(
-      (storedUser) => storedUser._id === currentUser._id
-    );
 
-    if (userIndex >= 0) {
-      store.users[userIndex] = currentUser;
+    if (existingIndex >= 0) {
+      store.users[existingIndex] = currentUser;
     } else {
       store.users.push(currentUser);
     }
@@ -634,43 +667,49 @@ export const api = {
     const approvedClubs = store.clubs.filter((c) => c.status === "approved");
     const publishedEvents = store.events.filter((e) => e.status === "published");
 
-    // Keyword matcher across SGT clubs & events
+    // Keyword matcher across SGT's 20 official clubs & events
     const topicMap = [
       {
-        keys: ["design", "ui", "ux", "figma", "poster", "art", "creative", "photo", "camera"],
-        clubTags: ["Design", "UI/UX", "Photography", "Typography", "Branding", "Visuals"],
-        headline: "For design & visual craft at SGT, these clubs are recruiting right now:",
-        tip: "Pixel & Ink meets every Tuesday 4:00 PM at Design Studio 304 (Block D) — and their Risograph Poster Sprint has 4 seats left.",
+        keys: ["art", "paint", "craft", "sketch", "draw", "pottery", "photo", "camera", "film", "cinema", "chitradhar", "artsy", "alankar", "kala kutir", "shutterbugs", "film talkies"],
+        clubTags: ["Art", "Painting", "Art & Craft", "Photography", "Filmmaking", "Expression"],
+        headline: "For art, craft, photography & filmmaking at SGT University, explore these societies:",
+        tip: "Chitradhar, Artsy, Alankar, Kala Kutir, Film Talkies, and Shutterbugs host weekly studio sessions and Golden Hour photowalks.",
       },
       {
-        keys: ["code", "coding", "dev", "ai", "ml", "hack", "tech", "web", "robot", "drone"],
-        clubTags: ["Coding", "Hackathons", "AI/ML", "Robotics", "IoT", "Hardware"],
-        headline: "Ready to build? Here are SGT's top tech & maker collectives:",
-        tip: "ByteForge hosts fresher-friendly build nights in Block B Lab 204, and SGT Winter HackSprint kicks off Dec 5.",
+        keys: ["music", "sing", "guitar", "band", "instrument", "swarsidhhi", "musicity", "jam"],
+        clubTags: ["Music", "Singing", "Instrumental", "Band"],
+        headline: "Hit the Central Lawn & Auditorium stages with SGT's music collectives:",
+        tip: "Swarsidhhi (Music & Singing) and Musicity (Instrumental Music) host Unplugged Lawn Jam every week.",
       },
       {
-        keys: ["music", "sing", "guitar", "band", "dance", "drama", "theatre", "stage", "cultural"],
-        clubTags: ["Music", "Dance", "Drama", "Acoustic", "Hip-Hop", "Theatre"],
-        headline: "Hit the Central Lawn & Auditorium stages with these cultural crews:",
-        tip: "Rhythm & Raga's Unplugged Lawn Jam is free this Friday evening, and Nritya Pulse auditions welcome total beginners.",
+        keys: ["dance", "bhangra", "giddha", "classical", "kathak", "western", "hip-hop", "nritya", "majesty", "virsa"],
+        clubTags: ["Classical Dance", "Western Dance", "Bhangra", "Giddha", "Hip-Hop"],
+        headline: "Ready to dance? Here are SGT University's official dance troupes:",
+        tip: "Join Nritya Aangan for classical & traditional dance, The Majesty for western dance, or Virsa for Bhangra & Giddha.",
       },
       {
-        keys: ["startup", "founder", "business", "pitch", "money", "entrepreneur", "ecell"],
-        clubTags: ["Entrepreneurship", "Startups", "Pitching", "Product"],
-        headline: "Want to launch something on campus? Start with E-Cell SGT:",
-        tip: "Don't miss the Campus to Startup Founder Fireside at the Auditorium on Dec 8.",
+        keys: ["theatre", "drama", "act", "nukkad", "stage", "antarang"],
+        clubTags: ["Theatre", "Drama", "Acting"],
+        headline: "Step onto the stage with Antarang — SGT's official theatre society:",
+        tip: "Antarang meets every Tue & Fri at 4:30 PM in Auditorium Stage Wing B and welcomes freshers with zero prior experience.",
       },
       {
-        keys: ["sport", "football", "cricket", "basketball", "fitness", "run", "turf"],
-        clubTags: ["Sports", "Football", "Cricket", "Fitness"],
-        headline: "Lace up! Here is where SGT athletics and turf leagues live:",
-        tip: "Floodlight 5v5 Turf Knockout & 3v3 Half-Court Hoops are open for squad sign-ups.",
+        keys: ["mun", "debate", "poetry", "story", "write", "literary", "book", "mannthan", "dastaan", "linguasphere"],
+        clubTags: ["MUN", "Debate", "Poetry", "Storytelling", "Literary", "Writing"],
+        headline: "Explore public speaking, debate & storytelling across SGT:",
+        tip: "Check out Mannthan (MUN & Debate), Dastaan (Poetry & Storytelling), and Linguasphere (Literary).",
+      },
+      {
+        keys: ["social", "service", "rotaract", "pehchaan", "happy", "wellness", "well-being", "council", "prabhandhan", "anubhooti", "cultural"],
+        clubTags: ["Social Service", "Social Awareness", "Well-being", "Student Council", "Cultural Diversity"],
+        headline: "Make an impact on campus and in the community with these SGT collectives:",
+        tip: "Prabhandhan leads the Student Council, Rotaract Club & Pehchaan drive social service, Anubhooti celebrates diversity, and Happy Club supports student well-being.",
       },
       {
         keys: ["free", "fresher", "this week", "weekend", "today", "tomorrow", "recommend"],
-        clubTags: ["Design", "Coding", "Music", "Photography"],
-        headline: "Top fresher-friendly & free picks happening at SGT this week:",
-        tip: "Every event below takes under 10 seconds to RSVP with your SGT pass.",
+        clubTags: ["MUN", "Theatre", "Music", "Photography", "Art"],
+        headline: "Top fresher-friendly clubs & free events happening at SGT this week:",
+        tip: "Every event below can be reserved in one click from your dashboard.",
       },
     ];
 

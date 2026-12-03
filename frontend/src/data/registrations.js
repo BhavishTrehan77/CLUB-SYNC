@@ -28,7 +28,7 @@ export const INITIAL_REGISTRATIONS = [
   {
     _id: "reg_04",
     userId: "usr_student_03",
-    eventId: "evt_01",
+    eventId: "evt_02",
     status: "registered",
     registeredAt: "2026-12-01T08:05:00.000Z",
     checkedInAt: null,
@@ -36,7 +36,7 @@ export const INITIAL_REGISTRATIONS = [
   {
     _id: "reg_05",
     userId: "usr_student_04",
-    eventId: "evt_11",
+    eventId: "evt_05",
     status: "registered",
     registeredAt: "2026-12-01T17:15:00.000Z",
     checkedInAt: null,
@@ -55,7 +55,7 @@ export const INITIAL_BOOKMARKS = [
   {
     _id: "bmk_01",
     userId: "usr_student_01",
-    eventId: "evt_02",
+    eventId: "evt_04",
     createdAt: "2026-12-01T12:00:00.000Z",
   },
   {
@@ -64,19 +64,13 @@ export const INITIAL_BOOKMARKS = [
     eventId: "evt_07",
     createdAt: "2026-12-01T18:30:00.000Z",
   },
-  {
-    _id: "bmk_03",
-    userId: "usr_student_01",
-    eventId: "evt_11",
-    createdAt: "2026-12-02T07:45:00.000Z",
-  },
 ];
 
 export const INITIAL_MEMBERSHIPS = [
   {
     _id: "mem_01",
     userId: "usr_student_01",
-    clubId: "club_03",
+    clubId: "club_02",
     role: "member",
     status: "active",
     joinedAt: "2026-08-24T10:00:00.000Z",
@@ -84,7 +78,7 @@ export const INITIAL_MEMBERSHIPS = [
   {
     _id: "mem_02",
     userId: "usr_student_01",
-    clubId: "club_01",
+    clubId: "club_05",
     role: "member",
     status: "active",
     joinedAt: "2026-09-04T11:30:00.000Z",
@@ -92,7 +86,7 @@ export const INITIAL_MEMBERSHIPS = [
   {
     _id: "mem_03",
     userId: "usr_student_01",
-    clubId: "club_07",
+    clubId: "club_19",
     role: "member",
     status: "active",
     joinedAt: "2026-09-18T16:15:00.000Z",
