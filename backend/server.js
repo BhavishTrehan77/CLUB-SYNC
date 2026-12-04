@@ -47,5 +47,7 @@ app.use("/api/membership/admin", adminMembershipRoutes);
 
 app.use("/api/ai", AiRouter);
 
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 app.listen(3000)
