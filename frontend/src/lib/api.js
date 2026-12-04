@@ -616,7 +616,51 @@ export const api = {
     };
   },
 
-  // --- AI Campus Assistant (computes against live loaded clubs & events) ---
+  // --- Backend Gemini AI (Campus Agent + RAG) ---
+  async getAiStatus() {
+    const payload = await httpRequest("/ai/status");
+    return payload.data;
+  },
+
+  async getAiDocuments() {
+    const payload = await httpRequest("/ai/documents", { auth: true });
+    return payload.data || [];
+  },
+
+  async askCampusAI({ query, history = [] }) {
+    const hasToken = Boolean(readStoredAuthSession()?.accessToken);
+    const payload = await httpRequest("/ai/campus-ai", {
+      method: "POST",
+      body: { query, history },
+      auth: hasToken,
+    });
+    return payload.data;
+  },
+
+  async askRagAI({ query, advanced = true }) {
+    const endpoint = advanced ? "/ai/advanced-rag" : "/ai/ragAns";
+    const payload = await httpRequest(endpoint, {
+      method: "POST",
+      body: { query },
+    });
+    return payload.data;
+  },
+
+  async ingestAiPdf(file) {
+    if (!file) {
+      throw new Error("Please select a PDF file.");
+    }
+    const formData = new FormData();
+    formData.append("file", file);
+    const payload = await httpRequest("/ai/ingest", {
+      method: "POST",
+      body: formData,
+      auth: true,
+    });
+    return payload;
+  },
+
+  // --- AI Campus Assistant (local client-side emergency fallback) ---
   queryAssistant(promptText, { clubs = [], events = [], userInterests = [] } = {}) {
     const q = (promptText || "").toLowerCase();
     const approvedClubs = clubs.filter((c) => c.status === "approved");

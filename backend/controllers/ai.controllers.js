@@ -1,127 +1,101 @@
+const fsPromises = require("fs/promises");
+const {
+    hasGeminiApiKey,
+    GEMINI_CHAT_MODEL,
+    GEMINI_EMBEDDING_MODEL
+} = require("../config/ai");
 const {
     ChatWithAI,
     ReadAndSave,
     RagAns,
-    AdvancedRag
+    AdvancedRag,
+    getIngestedDocuments
 } = require("../services/ai.services");
+const CampusAI = require("../services/campusAI.service");
+const AI = require("../models/ai.models");
+const { asyncHandler } = require("../config/env");
 
-const CampusAI = require("../services/campusAI.services");
+const AiStatusController = asyncHandler(async (_req, res) => {
+    const ragChunksCount = await AI.countDocuments();
+    return res.json({
+        success: true,
+        data: {
+            geminiConfigured: hasGeminiApiKey(),
+            model: GEMINI_CHAT_MODEL,
+            embeddingModel: GEMINI_EMBEDDING_MODEL,
+            ragChunksCount
+        }
+    });
+});
 
+const ListAiDocumentsController = asyncHandler(async (_req, res) => {
+    const documents = await getIngestedDocuments();
+    return res.json({
+        success: true,
+        data: documents
+    });
+});
 
-// Normal AI
-const chatWithAIController = async (req, resp) => {
+const chatWithAIController = asyncHandler(async (req, res) => {
+    const response = await ChatWithAI(req.body?.query);
+    return res.json({
+        success: true,
+        data: response
+    });
+});
+
+const ReadAndSaveController = asyncHandler(async (req, res) => {
+    if (!req.file?.path) {
+        return res.status(400).json({
+            success: false,
+            message: "A PDF file is required in the 'file' field."
+        });
+    }
+
     try {
-
-        const response = await ChatWithAI(req.body.query);
-
-        resp.json({
+        const response = await ReadAndSave(req.file.path, req.file.originalname);
+        return res.status(201).json({
             success: true,
+            message: `Indexed ${response.chunksSaved} chunks from ${response.source}.`,
             data: response
         });
-
-    } catch (err) {
-
-        resp.status(500).json({
-            success: false,
-            message: err.message
-        });
-
+    } finally {
+        await fsPromises.unlink(req.file.path).catch(() => {});
     }
-};
+});
 
+const RagAnsController = asyncHandler(async (req, res) => {
+    const ans = await RagAns(req.body?.query);
+    return res.json({
+        success: true,
+        data: ans
+    });
+});
 
-// PDF Ingestion
-const ReadAndSaveController = async (req, resp) => {
-    try {
+const AdvancedRagController = asyncHandler(async (req, res) => {
+    const ans = await AdvancedRag(req.body?.query);
+    return res.json({
+        success: true,
+        data: ans
+    });
+});
 
-        const response = await ReadAndSave(req.file.path);
+const CampusAIController = asyncHandler(async (req, res) => {
+    const response = await CampusAI(
+        req.body?.query,
+        req.user?.id || null,
+        req.body?.history
+    );
 
-        resp.json({
-            success: true,
-            data: response
-        });
-
-    } catch (err) {
-
-        resp.status(500).json({
-            success: false,
-            message: err.message
-        });
-
-    }
-};
-
-
-// Basic RAG
-const RagAnsController = async (req, resp) => {
-    try {
-
-        const ans = await RagAns(req.body.query);
-
-        resp.json({
-            success: true,
-            data: ans
-        });
-
-    } catch (err) {
-
-        resp.status(500).json({
-            success: false,
-            message: err.message
-        });
-
-    }
-};
-
-
-// Advanced RAG
-const AdvancedRagController = async (req, resp) => {
-    try {
-
-        const ans = await AdvancedRag(req.body.query);
-
-        resp.json({
-            success: true,
-            data: ans
-        });
-
-    } catch (err) {
-
-        resp.status(500).json({
-            success: false,
-            message: err.message
-        });
-
-    }
-};
-
-
-// Campus AI + Tool Calling + Agent Loop
-const CampusAIController = async (req, resp) => {
-    try {
-
-        const response = await CampusAI(
-            req.body.query,
-            req.user.id
-        );
-
-        resp.json({
-            success: true,
-            data: response
-        });
-
-    } catch (err) {
-
-        resp.status(err.statusCode || 500).json({
-            success: false,
-            message: err.message
-        });
-
-    }
-};
-
+    return res.json({
+        success: true,
+        data: response
+    });
+});
 
 module.exports = {
+    AiStatusController,
+    ListAiDocumentsController,
     chatWithAIController,
     ReadAndSaveController,
     RagAnsController,

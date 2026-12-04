@@ -1,14 +1,17 @@
-const { PDFParse } = require("pdf-parse")
-const ai = require("../config/aI.JS")
-const fs=require('fs')
+const fs = require("fs");
+const { PDFParse } = require("pdf-parse");
 
-const ReadPDF=async(filepath)=>{
-    const Buffer=fs.readFileSync(filepath)
-    const read=new PDFParse({
-        data:Buffer
-    })
-    const RealText=await read.getText()
-    return RealText.text
-}
+/**
+ * Extracts plain text from a PDF file on disk.
+ */
+const ReadPDF = async (filepath) => {
+    const buffer = fs.readFileSync(filepath);
+    const parser = new PDFParse({ data: buffer });
+    const result = await parser.getText();
+    if (typeof parser.destroy === "function") {
+        await parser.destroy().catch(() => {});
+    }
+    return (result?.text || "").trim();
+};
 
-module.exports=ReadPDF
+module.exports = ReadPDF;

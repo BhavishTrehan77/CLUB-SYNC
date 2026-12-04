@@ -1,18 +1,42 @@
-const ai = require("../config/aI.JS")
+const { Type } = require("@google/genai");
+const { getAiClient, GEMINI_CHAT_MODEL } = require("../config/ai");
 
-const QueryExpansion=async(query)=>{
-    const ans=await ai.models.generateContent({
-        model:"gemini-3.6-flash",
-        contents:`This is the query ${query} act like a serious worker on the query qork on this query expand this query write 3 diff diff query which had a same meaning according to the previous oen make sure it is technically correct4
-        Example
-        [
-        "query 1",
-        "query 2",
-        "query 3"
-        ]
-        `
-    })
-    return JSON.parse(ans.text)
-}
+/**
+ * Expands a user query into 3 semantically equivalent search queries.
+ * Falls back to [query] if Gemini is unconfigured or returns invalid output.
+ */
+const QueryExpansion = async (query) => {
+    const clean = typeof query === "string" ? query.trim() : "";
+    if (!clean) return [];
 
-module.exports=QueryExpansion
+    const ai = getAiClient();
+    if (!ai) {
+        return [clean];
+    }
+
+    try {
+        const ans = await ai.models.generateContent({
+            model: GEMINI_CHAT_MODEL,
+            contents: `Rewrite the following campus assistant query into 3 concise search queries with the same meaning for retrieving university documents.\n\nQuery: ${clean}`,
+            config: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING }
+                }
+            }
+        });
+
+        const parsed = JSON.parse(ans.text);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+            const expanded = parsed.map((q) => String(q).trim()).filter(Boolean);
+            return expanded.includes(clean) ? expanded : [clean, ...expanded].slice(0, 4);
+        }
+    } catch (err) {
+        console.warn("[ai] QueryExpansion fallback to original query:", err.message);
+    }
+
+    return [clean];
+};
+
+module.exports = QueryExpansion;
