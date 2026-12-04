@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { Search, Calendar } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Search, Calendar, Plus } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import EventCard from "../components/sections/EventCard";
 import Footer from "../components/sections/Footer";
@@ -13,7 +14,9 @@ const DATE_FILTERS = [
 ];
 
 export default function EventsListPage() {
-  const { publishedEvents } = useApp();
+  const { publishedEvents, user, isAuthenticated } = useApp();
+  const canCreateEvent =
+    isAuthenticated && (user?.role === "club_admin" || user?.role === "super_admin");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [pricing, setPricing] = useState("all");
@@ -102,6 +105,15 @@ export default function EventsListPage() {
                 </button>
               ))}
             </div>
+
+            {canCreateEvent && (
+              <Link
+                to="/club-admin?tab=events"
+                className="editorial-btn rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] px-4 py-2.5 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Create Event
+              </Link>
+            )}
           </div>
         </div>
 

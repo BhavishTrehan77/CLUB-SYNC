@@ -2,7 +2,7 @@ const { Type } = require("@google/genai");
 const {
     getAiClient,
     hasGeminiApiKey,
-    GEMINI_CHAT_MODEL
+    generateContentWithFallback
 } = require("../config/ai");
 const AppError = require("../utils/AppError");
 const {
@@ -219,6 +219,12 @@ const collectStructuredEntities = (toolName, toolResult, clubMap, eventMap, ragS
     }
 };
 
+const STOPWORDS = new Set([
+    "what", "which", "clubs", "club", "events", "event", "are", "the", "for",
+    "and", "with", "this", "week", "can", "join", "free", "show", "tell",
+    "about", "find", "please", "help", "give", "list", "from", "there", "any"
+]);
+
 const runLocalFallback = async (query, userId, reason = "no_api_key") => {
     const clean = query.trim();
     const lower = clean.toLowerCase();
@@ -226,46 +232,79 @@ const runLocalFallback = async (query, userId, reason = "no_api_key") => {
     const eventMap = new Map();
     const ragSources = new Set();
     const toolsUsed = [];
+    const notes = [];
 
     const wantsMyRegs = /\b(my|registered|registration|registrations|ticket|tickets)\b/.test(lower);
     const wantsMyClubs = /\b(my clubs|membership|memberships|joined)\b/.test(lower);
 
-    if (wantsMyRegs && userId) {
-        const res = await getMyRegistrations(userId);
-        toolsUsed.push("getMyRegistrations");
-        collectStructuredEntities("getMyRegistrations", res, clubMap, eventMap, ragSources);
+    if (wantsMyRegs) {
+        if (userId) {
+            const res = await getMyRegistrations(userId);
+            toolsUsed.push("getMyRegistrations");
+            collectStructuredEntities("getMyRegistrations", res, clubMap, eventMap, ragSources);
+            if (res.count === 0) {
+                notes.push("You have no active event registrations yet.");
+            }
+        } else {
+            notes.push("Please sign in to view your registered events.");
+        }
     }
-    if (wantsMyClubs && userId) {
-        const res = await getMyMemberships(userId);
-        toolsUsed.push("getMyMemberships");
-        collectStructuredEntities("getMyMemberships", res, clubMap, eventMap, ragSources);
+    if (wantsMyClubs) {
+        if (userId) {
+            const res = await getMyMemberships(userId);
+            toolsUsed.push("getMyMemberships");
+            collectStructuredEntities("getMyMemberships", res, clubMap, eventMap, ragSources);
+            if (res.count === 0) {
+                notes.push("You have not joined or applied to any clubs yet.");
+            }
+        } else {
+            notes.push("Please sign in to view your club memberships.");
+        }
     }
 
     const keywords = lower
         .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3 && !["what", "which", "clubs", "club", "events", "event", "are", "the", "for", "and", "with", "this", "week", "can", "join", "free", "show", "tell", "about", "find"].includes(w));
+        .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
 
     let clubRes = { clubs: [] };
-    for (const kw of keywords.slice(0, 3)) {
+    for (const kw of keywords.slice(0, 4)) {
         const hit = await searchClubs({ search: kw });
         if (hit.clubs.length > 0) {
             clubRes = hit;
             break;
         }
     }
-    if (clubRes.clubs.length === 0) {
+    if (clubRes.clubs.length === 0 && !wantsMyRegs && !wantsMyClubs) {
         clubRes = await searchClubs({ recruiting: "true" });
     }
-    toolsUsed.push("searchClubs");
-    collectStructuredEntities("searchClubs", clubRes, clubMap, eventMap, ragSources);
+    if (clubRes.clubs.length > 0) {
+        toolsUsed.push("searchClubs");
+        collectStructuredEntities("searchClubs", clubRes, clubMap, eventMap, ragSources);
+    }
 
-    const eventRes = lower.includes("free")
-        ? await searchEvents({ pricing: "free" })
-        : await getUpcomingEvents();
-    toolsUsed.push(lower.includes("free") ? "searchEvents" : "getUpcomingEvents");
-    collectStructuredEntities("searchEvents", eventRes, clubMap, eventMap, ragSources);
+    let eventRes = { events: [] };
+    for (const kw of keywords.slice(0, 4)) {
+        const hit = await searchEvents({
+            search: kw,
+            pricing: lower.includes("free") ? "free" : ""
+        });
+        if (hit.events.length > 0) {
+            eventRes = hit;
+            toolsUsed.push("searchEvents");
+            break;
+        }
+    }
+    if (eventRes.events.length === 0 && !wantsMyRegs) {
+        eventRes = lower.includes("free")
+            ? await searchEvents({ pricing: "free" })
+            : await getUpcomingEvents();
+        toolsUsed.push(lower.includes("free") ? "searchEvents" : "getUpcomingEvents");
+    }
+    if (eventRes.events.length > 0) {
+        collectStructuredEntities("searchEvents", eventRes, clubMap, eventMap, ragSources);
+    }
 
-    const kbRes = await searchKnowledgeBase({ query: clean });
+    const kbRes = await searchKnowledgeBase({ query: clean }).catch(() => ({ chunks: [] }));
     if (kbRes.chunks?.length > 0) {
         toolsUsed.push("searchKnowledgeBase");
         collectStructuredEntities("searchKnowledgeBase", kbRes, clubMap, eventMap, ragSources);
@@ -275,8 +314,8 @@ const runLocalFallback = async (query, userId, reason = "no_api_key") => {
     const events = [...eventMap.values()].slice(0, 4);
 
     let reply = "";
-    if (clubs.length > 0 || events.length > 0) {
-        const parts = [];
+    if (clubs.length > 0 || events.length > 0 || notes.length > 0 || kbRes.chunks?.length > 0) {
+        const parts = [...notes];
         if (clubs.length > 0) {
             parts.push(
                 `Matching SGT clubs: ${clubs.map((c) => `${c.name} (${c.specialty || c.category})`).join(", ")}.`
@@ -290,7 +329,7 @@ const runLocalFallback = async (query, userId, reason = "no_api_key") => {
         if (kbRes.chunks?.length > 0) {
             parts.push(`Document match (${kbRes.chunks[0].source}): ${kbRes.chunks[0].text.slice(0, 220)}...`);
         }
-        reply = parts.join(" ");
+        reply = parts.join("\n\n");
     } else {
         reply = "No matching clubs or events were found for that query.";
     }
@@ -299,10 +338,38 @@ const runLocalFallback = async (query, userId, reason = "no_api_key") => {
         reply,
         clubs,
         events,
-        toolsUsed,
+        toolsUsed: [...new Set(toolsUsed)],
         ragSources: [...ragSources],
         mode: reason === "no_api_key" ? "fallback_no_api_key" : "fallback_error"
     };
+};
+
+const normalizeConversationContents = (history, cleanQuery) => {
+    const rawTurns = [];
+    if (Array.isArray(history)) {
+        for (const item of history.slice(-8)) {
+            const text = typeof item?.text === "string" ? item.text.trim() : "";
+            if (!text) continue;
+            const role = item.role === "assistant" || item.role === "model" ? "model" : "user";
+            // Gemini requires history to begin with a user turn
+            if (rawTurns.length === 0 && role === "model") continue;
+            const prev = rawTurns[rawTurns.length - 1];
+            if (prev && prev.role === role) {
+                prev.parts[0].text = `${prev.parts[0].text}\n${text}`;
+            } else {
+                rawTurns.push({ role, parts: [{ text }] });
+            }
+        }
+    }
+
+    const lastTurn = rawTurns[rawTurns.length - 1];
+    if (lastTurn && lastTurn.role === "user") {
+        lastTurn.parts[0].text = `${lastTurn.parts[0].text}\n${cleanQuery}`;
+    } else {
+        rawTurns.push({ role: "user", parts: [{ text: cleanQuery }] });
+    }
+
+    return rawTurns;
 };
 
 const CampusAI = async (query, userId = null, history = []) => {
@@ -317,92 +384,81 @@ const CampusAI = async (query, userId = null, history = []) => {
     }
 
     const ai = getAiClient();
-    const contents = [];
-
-    if (Array.isArray(history)) {
-        for (const item of history.slice(-8)) {
-            const text = typeof item?.text === "string" ? item.text.trim() : "";
-            if (!text) continue;
-            contents.push({
-                role: item.role === "assistant" || item.role === "model" ? "model" : "user",
-                parts: [{ text }]
-            });
-        }
-    }
-
-    contents.push({
-        role: "user",
-        parts: [{ text: cleanQuery }]
-    });
+    const contents = normalizeConversationContents(history, cleanQuery);
 
     const clubMap = new Map();
     const eventMap = new Map();
     const ragSources = new Set();
     const toolsUsed = [];
 
-    for (let iteration = 0; iteration < 5; iteration++) {
-        const response = await ai.models.generateContent({
-            model: GEMINI_CHAT_MODEL,
-            contents,
-            config: {
-                systemInstruction: SYSTEM_INSTRUCTION,
-                tools
-            }
-        });
-
-        const candidate = response.candidates?.[0];
-        if (!candidate) {
-            throw new AppError("Gemini returned no candidate.", 502);
-        }
-
-        const parts = candidate.content?.parts || [];
-        const functionCallParts = parts.filter((part) => part.functionCall);
-
-        if (functionCallParts.length === 0) {
-            const textPart = parts.find((part) => typeof part.text === "string" && part.text.trim());
-            const reply = textPart?.text?.trim() || response.text?.trim() || "Done.";
-            return {
-                reply,
-                clubs: [...clubMap.values()].slice(0, 6),
-                events: [...eventMap.values()].slice(0, 6),
-                toolsUsed: [...new Set(toolsUsed)],
-                ragSources: [...ragSources],
-                mode: "gemini"
-            };
-        }
-
-        contents.push(candidate.content);
-
-        const functionResponseParts = [];
-        for (const callPart of functionCallParts) {
-            const { name: toolName, args: toolArgs = {} } = callPart.functionCall;
-            toolsUsed.push(toolName);
-
-            let toolResult;
-            try {
-                toolResult = await executeTool(toolName, toolArgs, userId);
-                collectStructuredEntities(toolName, toolResult, clubMap, eventMap, ragSources);
-            } catch (err) {
-                toolResult = { error: err.message || "Tool execution failed." };
-            }
-
-            functionResponseParts.push({
-                functionResponse: {
-                    name: toolName,
-                    response: {
-                        result: toolResult
-                    }
+    try {
+        for (let iteration = 0; iteration < 5; iteration++) {
+            const response = await generateContentWithFallback(ai, {
+                contents,
+                config: {
+                    systemInstruction: SYSTEM_INSTRUCTION,
+                    tools
                 }
             });
-        }
 
-        contents.push({
-            role: "user",
-            parts: functionResponseParts
-        });
+            const candidate = response.candidates?.[0];
+            if (!candidate) {
+                throw new Error("Gemini returned no candidate.");
+            }
+
+            const parts = candidate.content?.parts || [];
+            const functionCallParts = parts.filter((part) => part.functionCall);
+
+            if (functionCallParts.length === 0) {
+                const textPart = parts.find((part) => typeof part.text === "string" && part.text.trim());
+                const reply = textPart?.text?.trim() || response.text?.trim() || "Done.";
+                return {
+                    reply,
+                    clubs: [...clubMap.values()].slice(0, 6),
+                    events: [...eventMap.values()].slice(0, 6),
+                    toolsUsed: [...new Set(toolsUsed)],
+                    ragSources: [...ragSources],
+                    mode: "gemini"
+                };
+            }
+
+            contents.push(candidate.content);
+
+            const functionResponseParts = [];
+            for (const callPart of functionCallParts) {
+                const { name: toolName, args: toolArgs = {} } = callPart.functionCall;
+                toolsUsed.push(toolName);
+
+                let toolResult;
+                try {
+                    const rawResult = await executeTool(toolName, toolArgs, userId);
+                    collectStructuredEntities(toolName, rawResult, clubMap, eventMap, ragSources);
+                    toolResult = JSON.parse(JSON.stringify(rawResult));
+                } catch (err) {
+                    toolResult = { error: err.message || "Tool execution failed." };
+                }
+
+                functionResponseParts.push({
+                    functionResponse: {
+                        name: toolName,
+                        response: {
+                            result: toolResult
+                        }
+                    }
+                });
+            }
+
+            contents.push({
+                role: "user",
+                parts: functionResponseParts
+            });
+        }
+    } catch (err) {
+        console.warn("[ai] CampusAI Gemini error, falling back to local tools:", err.message);
+        return runLocalFallback(cleanQuery, userId, "error");
     }
 
-    throw new AppError("AI agent exceeded maximum tool call iterations.", 500);
+    return runLocalFallback(cleanQuery, userId, "error");
 };
 
 module.exports = CampusAI;

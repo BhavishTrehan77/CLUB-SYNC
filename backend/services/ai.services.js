@@ -2,7 +2,7 @@ const path = require("path");
 const {
     getAiClient,
     hasGeminiApiKey,
-    GEMINI_CHAT_MODEL,
+    generateContentWithFallback,
     GEMINI_EMBEDDING_MODEL
 } = require("../config/ai");
 const AI = require("../models/ai.models");
@@ -118,8 +118,7 @@ const ChatWithAI = async (query) => {
         throw new AppError("Query is required.", 400);
     }
     const ai = requireAiClient();
-    const response = await ai.models.generateContent({
-        model: GEMINI_CHAT_MODEL,
+    const response = await generateContentWithFallback(ai, {
         contents: query.trim()
     });
     return response.text;
@@ -235,26 +234,40 @@ const retrieveRagChunks = async (query, { advanced = true } = {}) => {
     const clean = typeof query === "string" ? query.trim() : "";
     if (!clean) return [];
 
+    const totalDocs = await AI.countDocuments();
+    if (totalDocs === 0) return [];
+
     if (!hasGeminiApiKey()) {
         return keywordFallbackDocs(clean, 5);
     }
 
     if (!advanced) {
-        const queryEmbedding = await GenerateEmbedding(clean);
-        return runVectorSearch(queryEmbedding, 5);
+        try {
+            const queryEmbedding = await GenerateEmbedding(clean);
+            return await runVectorSearch(queryEmbedding, 5);
+        } catch (err) {
+            console.warn("[ai] Embedding fallback to keyword search:", err.message);
+            return keywordFallbackDocs(clean, 5);
+        }
     }
 
     const expandedQueries = await QueryExpansion(clean);
     const allResults = [];
 
     for (const expandedQuery of expandedQueries) {
-        const embedding = await GenerateEmbedding(expandedQuery);
-        const [vectorResults, keywordResults] = await Promise.all([
-            runVectorSearch(embedding, 5),
-            runKeywordSearch(expandedQuery, 5)
-        ]);
-        const hybridResults = RRF(vectorResults, keywordResults);
-        allResults.push(...hybridResults);
+        try {
+            const embedding = await GenerateEmbedding(expandedQuery);
+            const [vectorResults, keywordResults] = await Promise.all([
+                runVectorSearch(embedding, 5),
+                runKeywordSearch(expandedQuery, 5)
+            ]);
+            const hybridResults = RRF(vectorResults, keywordResults);
+            allResults.push(...hybridResults);
+        } catch (err) {
+            console.warn("[ai] Hybrid search step fallback to keyword:", err.message);
+            const keywordResults = await keywordFallbackDocs(expandedQuery, 5);
+            allResults.push(...keywordResults.map((doc) => ({ doc, score: doc.score || 0.1 })));
+        }
     }
 
     const uniqueByText = Array.from(
@@ -272,7 +285,7 @@ const retrieveRagChunks = async (query, { advanced = true } = {}) => {
         return [];
     }
 
-    const reranked = await ReRanker(clean, uniqueByText.slice(0, 8));
+    const reranked = await ReRanker(clean, uniqueByText.slice(0, 6));
     const filtered = reranked.filter((item) => item.score > 0).slice(0, 5);
     return filtered.length > 0 ? filtered : uniqueByText.slice(0, 3);
 };
@@ -281,7 +294,6 @@ const RagAns = async (query) => {
     if (typeof query !== "string" || !query.trim()) {
         throw new AppError("Query is required.", 400);
     }
-    const ai = requireAiClient();
     const chunks = await retrieveRagChunks(query, { advanced: false });
 
     if (chunks.length === 0) {
@@ -292,18 +304,26 @@ const RagAns = async (query) => {
         .map((doc, index) => `[${index + 1}] (${doc.source || "Document"}): ${doc.text}`)
         .join("\n\n");
 
-    const response = await ai.models.generateContent({
-        model: GEMINI_CHAT_MODEL,
-        contents: `You are a Campus AI Assistant. Answer the user's question using ONLY the provided context. If the answer is not in the context, state clearly that the uploaded documents do not contain that information.\n\nUser Query:\n${query.trim()}\n\nContext:\n${context}`
-    });
-    return response.text;
+    const ai = getAiClient();
+    if (!ai) {
+        return `From uploaded campus documents (${chunks[0].source || "Document"}):\n\n${chunks[0].text.slice(0, 600)}`;
+    }
+
+    try {
+        const response = await generateContentWithFallback(ai, {
+            contents: `You are a Campus AI Assistant. Answer the user's question using ONLY the provided context. If the answer is not in the context, state clearly that the uploaded documents do not contain that information.\n\nUser Query:\n${query.trim()}\n\nContext:\n${context}`
+        });
+        return response.text;
+    } catch (err) {
+        console.warn("[ai] RagAns fallback to matched context:", err.message);
+        return `From uploaded campus documents (${chunks[0].source || "Document"}):\n\n${chunks[0].text.slice(0, 600)}`;
+    }
 };
 
 const AdvancedRag = async (query) => {
     if (typeof query !== "string" || !query.trim()) {
         throw new AppError("Query is required.", 400);
     }
-    const ai = requireAiClient();
     const chunks = await retrieveRagChunks(query, { advanced: true });
 
     if (chunks.length === 0) {
@@ -314,11 +334,20 @@ const AdvancedRag = async (query) => {
         .map((item, index) => `[${index + 1}] (${item.source || "Document"}): ${item.text}`)
         .join("\n\n");
 
-    const response = await ai.models.generateContent({
-        model: GEMINI_CHAT_MODEL,
-        contents: `You are a Campus AI Assistant.\n\nAnswer the user's query using ONLY the provided context.\n\nUser Query:\n${query.trim()}\n\nContext:\n${context}\n\nIf the answer is not available in the context, say that you don't have enough information.\nGive a clear and concise answer.`
-    });
-    return response.text;
+    const ai = getAiClient();
+    if (!ai) {
+        return `From uploaded campus documents (${chunks[0].source || "Document"}):\n\n${chunks[0].text.slice(0, 600)}`;
+    }
+
+    try {
+        const response = await generateContentWithFallback(ai, {
+            contents: `You are a Campus AI Assistant.\n\nAnswer the user's query using ONLY the provided context.\n\nUser Query:\n${query.trim()}\n\nContext:\n${context}\n\nIf the answer is not available in the context, say that you don't have enough information.\nGive a clear and concise answer.`
+        });
+        return response.text;
+    } catch (err) {
+        console.warn("[ai] AdvancedRag fallback to matched context:", err.message);
+        return `From uploaded campus documents (${chunks[0].source || "Document"}):\n\n${chunks[0].text.slice(0, 600)}`;
+    }
 };
 
 const getIngestedDocuments = async () => {

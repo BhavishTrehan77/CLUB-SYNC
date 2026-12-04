@@ -33,6 +33,28 @@ const approveClub = async (clubId, adminId) => {
     club.rejectionReason = null;
     await club.save();
 
+    const creator = club.createdBy ? await User.findById(club.createdBy) : null;
+    if (creator && creator.isActive !== false && creator.role !== "super_admin") {
+        if (!creator.role || creator.role === "student") {
+            creator.role = "club_admin";
+            await creator.save();
+        }
+        const existingAssignment = await ClubAdminAssignment.exists({
+            userId: creator._id,
+            clubId: club._id,
+            status: "active"
+        });
+        if (!existingAssignment) {
+            await ClubAdminAssignment.create({
+                userId: creator._id,
+                clubId: club._id,
+                assignedBy: adminId || creator._id,
+                assignedAt: new Date(),
+                status: "active"
+            });
+        }
+    }
+
     await Promise.all([
         bumpNamespaceVersion("clubs"),
         delKeys(`clubs:detail:id:${club._id}`, `clubs:detail:slug:${club.slug}`),
@@ -40,12 +62,11 @@ const approveClub = async (clubId, adminId) => {
             userId: club.createdBy,
             type: "club",
             title: `Club approved: ${club.name}`,
-            message: `${club.name} is now approved and live in the directory.`,
-            link: `/clubs/${club.slug}`
+            message: `${club.name} is now approved and live in the directory. Open Club Studio to create events!`,
+            link: "/club-admin?tab=events"
         })
     ]);
 
-    const creator = await User.findById(club.createdBy).select("email").lean();
     if (creator?.email) {
         enqueueClubDecisionEmail({
             email: creator.email,

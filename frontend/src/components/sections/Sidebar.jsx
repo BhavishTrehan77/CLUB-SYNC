@@ -8,6 +8,7 @@ import {
   Sparkles,
   ChevronRight,
   LayoutDashboard,
+  CalendarPlus,
   ShieldCheck,
   LogOut,
   LogIn,
@@ -32,12 +33,19 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
 
   const isActive = (to) => {
     if (to === "/home") return location.pathname === "/home";
+    if (to === "/club-admin?tab=events") {
+      return location.pathname === "/club-admin" && location.search.includes("tab=events");
+    }
+    if (to === "/club-admin") {
+      return location.pathname === "/club-admin" && !location.search.includes("tab=events");
+    }
     return location.pathname === to || location.pathname.startsWith(`${to}/`);
   };
 
   const roleItems = [];
   if (user.role === "club_admin" || user.role === "super_admin") {
     roleItems.push({ to: "/club-admin", label: "Club Studio", icon: LayoutDashboard });
+    roleItems.push({ to: "/club-admin?tab=events", label: "Create Event", icon: CalendarPlus });
   }
   if (user.role === "super_admin") {
     roleItems.push({ to: "/super-admin", label: "DSW Admin", icon: ShieldCheck });

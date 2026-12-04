@@ -47,10 +47,17 @@ const assertClubScope = async (actorUser, clubId) => {
     });
 
     if (!assigned) {
-        throw new AppError(
-            "You are not assigned as an administrator for this club.",
-            403
-        );
+        const ownsApprovedClub = await Club.exists({
+            _id: clubId,
+            createdBy: actorUser.id,
+            status: "approved"
+        });
+        if (!ownsApprovedClub) {
+            throw new AppError(
+                "You are not assigned as an administrator for this club.",
+                403
+            );
+        }
     }
 };
 
@@ -217,13 +224,26 @@ const GetMyEvent = async (actorUser, { clubId = "", page = 1, limit = 25 } = {})
             query.clubId = clubId;
         }
     } else {
-        const assignments = await ClubAdminAssignment.find({
-            userId: actorUser.id,
-            status: "active"
-        })
-            .select("clubId")
-            .lean();
-        const assignedIds = assignments.map((item) => item.clubId);
+        const [assignments, ownedClubs] = await Promise.all([
+            ClubAdminAssignment.find({
+                userId: actorUser.id,
+                status: "active"
+            })
+                .select("clubId")
+                .lean(),
+            Club.find({
+                createdBy: actorUser.id,
+                status: "approved"
+            })
+                .select("_id")
+                .lean()
+        ]);
+        const assignedIds = Array.from(
+            new Set([
+                ...assignments.map((item) => String(item.clubId)),
+                ...ownedClubs.map((item) => String(item._id))
+            ])
+        );
 
         if (clubId) {
             if (!mongoose.Types.ObjectId.isValid(clubId)) {

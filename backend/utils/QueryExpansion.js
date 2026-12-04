@@ -1,8 +1,8 @@
 const { Type } = require("@google/genai");
-const { getAiClient, GEMINI_CHAT_MODEL } = require("../config/ai");
+const { getAiClient, generateContentWithFallback } = require("../config/ai");
 
 /**
- * Expands a user query into 3 semantically equivalent search queries.
+ * Expands a user query into 2 concise semantically equivalent search queries.
  * Falls back to [query] if Gemini is unconfigured or returns invalid output.
  */
 const QueryExpansion = async (query) => {
@@ -15,9 +15,8 @@ const QueryExpansion = async (query) => {
     }
 
     try {
-        const ans = await ai.models.generateContent({
-            model: GEMINI_CHAT_MODEL,
-            contents: `Rewrite the following campus assistant query into 3 concise search queries with the same meaning for retrieving university documents.\n\nQuery: ${clean}`,
+        const ans = await generateContentWithFallback(ai, {
+            contents: `Rewrite the following campus assistant query into 2 concise search queries with the same meaning for retrieving university documents.\n\nQuery: ${clean}`,
             config: {
                 responseMimeType: "application/json",
                 responseSchema: {
@@ -30,7 +29,7 @@ const QueryExpansion = async (query) => {
         const parsed = JSON.parse(ans.text);
         if (Array.isArray(parsed) && parsed.length > 0) {
             const expanded = parsed.map((q) => String(q).trim()).filter(Boolean);
-            return expanded.includes(clean) ? expanded : [clean, ...expanded].slice(0, 4);
+            return expanded.includes(clean) ? expanded.slice(0, 3) : [clean, ...expanded].slice(0, 3);
         }
     } catch (err) {
         console.warn("[ai] QueryExpansion fallback to original query:", err.message);

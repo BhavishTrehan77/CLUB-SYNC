@@ -30,7 +30,11 @@ const config = loadEnvConfig();
 configureDnsForAtlas(config.mongoUri);
 
 const app=express()
-app.use(cors({ origin: config.corsOrigins }))
+app.use(cors({
+    origin: config.corsOrigins,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}))
 app.use(express.json())
 
 app.get("/", (_req, res) => {

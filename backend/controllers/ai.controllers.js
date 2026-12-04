@@ -1,7 +1,7 @@
 const fsPromises = require("fs/promises");
 const {
     hasGeminiApiKey,
-    GEMINI_CHAT_MODEL,
+    getActiveChatModel,
     GEMINI_EMBEDDING_MODEL
 } = require("../config/ai");
 const {
@@ -21,7 +21,7 @@ const AiStatusController = asyncHandler(async (_req, res) => {
         success: true,
         data: {
             geminiConfigured: hasGeminiApiKey(),
-            model: GEMINI_CHAT_MODEL,
+            model: getActiveChatModel(),
             embeddingModel: GEMINI_EMBEDDING_MODEL,
             ragChunksCount
         }

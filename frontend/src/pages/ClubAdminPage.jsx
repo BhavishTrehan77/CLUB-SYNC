@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Save,
@@ -48,6 +48,16 @@ const SGT_VENUES = [
 const DEFAULT_POSTER =
   "https://images.unsplash.com/photo-1558655146-9f40138edfeb?auto=format&fit=crop&w=900&q=80";
 
+const VALID_CLUB_ADMIN_TABS = new Set([
+  "requests",
+  "members",
+  "proposals",
+  "profile",
+  "events",
+  "announcements",
+  "analytics",
+]);
+
 export default function ClubAdminPage() {
   const {
     user,
@@ -63,10 +73,27 @@ export default function ClubAdminPage() {
     addToast,
   } = useApp();
 
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const availableClubs = useMemo(() => {
     if (user.role === "super_admin") return approvedClubs;
-    return Array.isArray(user.managedClubs) ? user.managedClubs : [];
-  }, [user.role, user.managedClubs, approvedClubs]);
+    const byId = new Map();
+    if (Array.isArray(user.managedClubs)) {
+      for (const c of user.managedClubs) {
+        if (c?._id && (!c.status || c.status === "approved")) {
+          byId.set(c._id, c);
+        }
+      }
+    }
+    if (Array.isArray(myClubs)) {
+      for (const c of myClubs) {
+        if (c?._id && c.status === "approved" && !byId.has(c._id)) {
+          byId.set(c._id, c);
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [user.role, user.managedClubs, myClubs, approvedClubs]);
 
   const myProposals = useMemo(() => {
     if (!user?._id) return [];
@@ -97,7 +124,28 @@ export default function ClubAdminPage() {
     return approvedClubs.find((c) => c._id === basic._id) || basic;
   }, [availableClubs, selectedClubId, approvedClubs]);
 
-  const [tab, setTab] = useState("requests");
+  const paramTab = searchParams.get("tab");
+  const [tab, setTabState] = useState(() =>
+    VALID_CLUB_ADMIN_TABS.has(paramTab) ? paramTab : "requests"
+  );
+
+  useEffect(() => {
+    if (VALID_CLUB_ADMIN_TABS.has(paramTab)) {
+      setTabState((prev) => (prev === paramTab ? prev : paramTab));
+    }
+  }, [paramTab]);
+
+  const setTab = useCallback(
+    (nextTab) => {
+      setTabState(nextTab);
+      if (nextTab === "requests") {
+        setSearchParams({}, { replace: true });
+      } else {
+        setSearchParams({ tab: nextTab }, { replace: true });
+      }
+    },
+    [setSearchParams]
+  );
   const [requestScope, setRequestScope] = useState("club");
   const [requestStatusFilter, setRequestStatusFilter] = useState("pending");
   const [pendingRequests, setPendingRequests] = useState([]);
@@ -201,6 +249,7 @@ export default function ClubAdminPage() {
   }, [managedClub]);
 
   const [editingEventId, setEditingEventId] = useState(null);
+  const [savingEvent, setSavingEvent] = useState(false);
   const [eventForm, setEventForm] = useState({
     title: "",
     category: "Workshop",
@@ -327,25 +376,82 @@ export default function ClubAdminPage() {
 
   const handleSaveEvent = async (e) => {
     e.preventDefault();
-    if (!managedClub?._id || !eventForm.title.trim()) return;
+    if (!managedClub?._id) {
+      addToast("Please select a club first.", "default");
+      return;
+    }
+    if (!eventForm.title.trim()) {
+      addToast("Event title is required.", "default");
+      return;
+    }
+    if (!eventForm.venue.trim()) {
+      addToast("Event venue is required.", "default");
+      return;
+    }
+    if (!eventForm.description.trim()) {
+      addToast("Event description is required.", "default");
+      return;
+    }
+
+    const startObj = new Date(eventForm.startDate);
+    const endObj = new Date(eventForm.endDate || eventForm.startDate);
+    if (Number.isNaN(startObj.getTime()) || Number.isNaN(endObj.getTime())) {
+      addToast("Please enter valid start and end dates.", "default");
+      return;
+    }
+    if (endObj < startObj) {
+      addToast("End date & time cannot be earlier than start date & time.", "default");
+      return;
+    }
+
+    let deadlineIso;
+    if (eventForm.registrationDeadline) {
+      const deadlineObj = new Date(eventForm.registrationDeadline);
+      if (Number.isNaN(deadlineObj.getTime())) {
+        addToast("Please enter a valid registration deadline.", "default");
+        return;
+      }
+      if (deadlineObj > endObj) {
+        addToast("Registration deadline cannot be after the event end date.", "default");
+        return;
+      }
+      deadlineIso = deadlineObj.toISOString();
+    }
+
+    const parsedCapacity =
+      eventForm.capacity === "" || eventForm.capacity === null || eventForm.capacity === undefined
+        ? undefined
+        : Number(eventForm.capacity);
+    if (parsedCapacity !== undefined && (!Number.isFinite(parsedCapacity) || parsedCapacity < 1)) {
+      addToast("Capacity must be at least 1.", "default");
+      return;
+    }
+
+    const parsedPrice =
+      eventForm.price === "" || eventForm.price === null || eventForm.price === undefined
+        ? 0
+        : Number(eventForm.price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      addToast("Fee must be 0 or greater.", "default");
+      return;
+    }
 
     const payload = {
       title: eventForm.title.trim(),
       category: eventForm.category,
-      venue: eventForm.venue,
-      startDate: new Date(eventForm.startDate).toISOString(),
-      endDate: new Date(eventForm.endDate || eventForm.startDate).toISOString(),
-      registrationDeadline: eventForm.registrationDeadline
-        ? new Date(eventForm.registrationDeadline).toISOString()
-        : undefined,
-      capacity: Number(eventForm.capacity),
-      price: Number(eventForm.price),
+      venue: eventForm.venue.trim(),
+      startDate: startObj.toISOString(),
+      endDate: endObj.toISOString(),
+      registrationDeadline: deadlineIso,
+      capacity: parsedCapacity,
+      price: parsedPrice,
       eligibility: eventForm.eligibility.trim() || "Open to all university students",
       poster: eventForm.poster.trim() || DEFAULT_POSTER,
       description: eventForm.description.trim(),
       status: "published",
     };
 
+    setSavingEvent(true);
     try {
       if (editingEventId) {
         await api.updateEvent(editingEventId, payload);
@@ -361,6 +467,8 @@ export default function ClubAdminPage() {
       await refreshData();
     } catch (err) {
       addToast(err instanceof Error ? err.message : "Failed to save event.", "default");
+    } finally {
+      setSavingEvent(false);
     }
   };
 
@@ -1310,10 +1418,17 @@ export default function ClubAdminPage() {
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="editorial-btn flex-1 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                disabled={savingEvent}
+                className="editorial-btn flex-1 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] border-[var(--accent)] py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Plus className="w-4 h-4" />
-                {editingEventId ? "Update Event" : "Publish Event"}
+                {savingEvent
+                  ? editingEventId
+                    ? "Updating..."
+                    : "Publishing..."
+                  : editingEventId
+                  ? "Update Event"
+                  : "Publish Event"}
               </button>
               {editingEventId && (
                 <button

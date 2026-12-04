@@ -1,56 +1,59 @@
 const { Type } = require("@google/genai");
-const { getAiClient, GEMINI_CHAT_MODEL } = require("../config/ai");
+const { getAiClient, generateContentWithFallback } = require("../config/ai");
 
 /**
- * Scores candidate chunks in parallel for relevance to the user query.
+ * Scores candidate chunks in a single batched Gemini call for relevance to the user query.
  */
 const ReRanker = async (query, results) => {
     if (!Array.isArray(results) || results.length === 0) {
         return [];
     }
 
+    const normalized = results.map((item) => ({
+        text: typeof item === "string" ? item : item.text,
+        source: typeof item === "string" ? "" : item.source || ""
+    }));
+
     const ai = getAiClient();
-    if (!ai) {
-        return results.map((item) => ({
-            text: typeof item === "string" ? item : item.text,
-            source: typeof item === "string" ? "" : item.source || "",
-            score: 1
-        }));
+    if (!ai || normalized.length <= 2) {
+        return normalized.map((item) => ({ ...item, score: 1 }));
     }
 
-    const reranked = await Promise.all(
-        results.map(async (item) => {
-            const text = typeof item === "string" ? item : item.text;
-            const source = typeof item === "string" ? "" : item.source || "";
-            try {
-                const result = await ai.models.generateContent({
-                    model: GEMINI_CHAT_MODEL,
-                    contents: `You are an AI reranker.\n\nUser Query:\n${query}\n\nCandidate Passage:\n${text}\n\nReturn score 1 if this passage is directly relevant and helpful for answering the query, or 0 if it is irrelevant.`,
-                    config: {
-                        responseMimeType: "application/json",
-                        responseSchema: {
-                            type: Type.OBJECT,
-                            properties: {
-                                score: { type: Type.INTEGER }
-                            },
-                            required: ["score"]
+    try {
+        const passagesBlock = normalized
+            .map((item, idx) => `[${idx}] (${item.source || "Document"}): ${item.text.slice(0, 900)}`)
+            .join("\n\n");
+
+        const result = await generateContentWithFallback(ai, {
+            contents: `You are an AI reranker.\n\nUser Query:\n${query}\n\nCandidate Passages:\n${passagesBlock}\n\nReturn an array of integer scores (1 if directly relevant and helpful, 0 if irrelevant) matching each passage index 0..${normalized.length - 1} in order.`,
+            config: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                        scores: {
+                            type: Type.ARRAY,
+                            items: { type: Type.INTEGER }
                         }
-                    }
-                });
-
-                const parsed = JSON.parse(result.text);
-                return {
-                    text,
-                    source,
-                    score: Number(parsed?.score) > 0 ? 1 : 0
-                };
-            } catch {
-                return { text, source, score: 1 };
+                    },
+                    required: ["scores"]
+                }
             }
-        })
-    );
+        });
 
-    return reranked;
+        const parsed = JSON.parse(result.text);
+        const scores = Array.isArray(parsed?.scores) ? parsed.scores : [];
+        if (scores.length > 0) {
+            return normalized.map((item, idx) => ({
+                ...item,
+                score: Number(scores[idx] ?? 1) > 0 ? 1 : 0
+            }));
+        }
+    } catch (err) {
+        console.warn("[ai] ReRanker fallback to original ranking:", err.message);
+    }
+
+    return normalized.map((item) => ({ ...item, score: 1 }));
 };
 
 module.exports = ReRanker;

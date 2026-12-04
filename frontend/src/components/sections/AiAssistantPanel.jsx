@@ -36,10 +36,60 @@ const TOOL_LABELS = {
   searchKnowledgeBase: "PDF Knowledge Base",
 };
 
+function renderInlineMarkdown(line) {
+  const segments = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return segments.map((seg, i) => {
+    if (seg.startsWith("**") && seg.endsWith("**") && seg.length > 4) {
+      return (
+        <strong key={i} className="font-semibold text-[var(--ink-heading)]">
+          {seg.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (seg.startsWith("`") && seg.endsWith("`") && seg.length > 2) {
+      return (
+        <code
+          key={i}
+          className="px-1 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[12px]"
+        >
+          {seg.slice(1, -1)}
+        </code>
+      );
+    }
+    return seg;
+  });
+}
+
+function FormattedMessageText({ text }) {
+  if (!text) return null;
+  const lines = String(text).split(/\r?\n/);
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+        const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--accent-highlight)] shrink-0" />
+              <span>{renderInlineMarkdown(bulletMatch[1])}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{renderInlineMarkdown(line)}</p>;
+      })}
+    </div>
+  );
+}
+
 function StreamingText({ text }) {
   const [shown, setShown] = useState("");
   useEffect(() => {
-    if (!text) return;
+    if (!text) {
+      setShown("");
+      return;
+    }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setShown(text);
       return;
@@ -47,13 +97,13 @@ function StreamingText({ text }) {
     let idx = 0;
     setShown("");
     const interval = setInterval(() => {
-      idx += 4;
+      idx += 6;
       setShown(text.slice(0, idx));
       if (idx >= text.length) clearInterval(interval);
     }, 12);
     return () => clearInterval(interval);
   }, [text]);
-  return <span className="whitespace-pre-line">{shown}</span>;
+  return <FormattedMessageText text={shown} />;
 }
 
 export default function AiAssistantPanel({
@@ -177,12 +227,13 @@ export default function AiAssistantPanel({
             role: "assistant",
             text:
               mode === "rag"
-                ? errMsg || "Could not query the campus knowledge base."
-                : `${errMsg ? `(${errMsg}) ` : ""}${fallback.summary}`,
+                ? errMsg || "Could not query the campus knowledge base right now. Please try again."
+                : fallback.summary,
             clubs: mode === "rag" ? [] : fallback.clubs,
             events: mode === "rag" ? [] : fallback.events,
             toolsUsed: [],
             ragSources: [],
+            responseMode: "fallback_error",
             animate: true,
           },
         ]);
@@ -263,17 +314,22 @@ export default function AiAssistantPanel({
               {m.role === "assistant" && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-highlight)] mb-1">
                   <Sparkles className="w-3.5 h-3.5" /> ClubSync Assistant
-                  {m.responseMode === "fallback_no_api_key" && (
+                  {(m.responseMode === "fallback_no_api_key" ||
+                    m.responseMode === "fallback_error") && (
                     <span className="ml-1 rounded-full bg-[var(--amber-soft)] text-[var(--amber-ink)] px-2 py-0.5 text-[10px]">
-                      Local Fallback
+                      Smart Search Fallback
                     </span>
                   )}
                 </div>
               )}
 
-              <p className="whitespace-pre-line">
-                {m.animate ? <StreamingText text={m.text} /> : m.text}
-              </p>
+              <div>
+                {m.animate ? (
+                  <StreamingText text={m.text} />
+                ) : (
+                  <FormattedMessageText text={m.text} />
+                )}
+              </div>
 
               {(m.toolsUsed?.length > 0 || m.ragSources?.length > 0) && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">

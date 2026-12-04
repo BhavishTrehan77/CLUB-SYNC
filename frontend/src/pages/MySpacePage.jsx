@@ -10,7 +10,11 @@ import {
   Check,
   Sparkles,
   ArrowRight,
+  ArrowUpRight,
   CheckCheck,
+  Megaphone,
+  Ticket,
+  Building2,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { api } from "../lib/api";
@@ -42,6 +46,7 @@ export default function MySpacePage() {
   } = useApp();
 
   const [tab, setTab] = useState("events");
+  const [notifFilter, setNotifFilter] = useState("all");
   const interestOptions = api.getInterestOptions();
 
   const joinedClubs = useMemo(() => {
@@ -521,49 +526,223 @@ export default function MySpacePage() {
         )}
 
         {/* TAB: NOTIFICATIONS */}
-        {tab === "notifications" && (
-          <section className="editorial-card p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-              <h2 className="font-display text-lg font-bold text-[var(--ink-heading)]">
-                Relevant Notifications
-              </h2>
-              <button
-                type="button"
-                onClick={markAllNotificationsRead}
-                className="text-xs font-semibold text-[var(--accent-highlight)] hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <CheckCheck className="w-3.5 h-3.5" /> Mark all read
-              </button>
-            </div>
-            <div className="space-y-2.5">
-              {notifications.map((n) => (
-                <Link
-                  key={n._id}
-                  to={n.link || "/notifications"}
-                  onClick={() => markNotificationRead(n._id)}
-                  className={`block p-3.5 rounded-2xl border transition-colors ${
-                    n.read
-                      ? "border-[var(--border)] bg-[var(--bg)] opacity-80"
-                      : "border-[var(--accent-soft-border)] bg-[var(--accent-soft)]/50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className="font-semibold text-[var(--accent-highlight)] capitalize">
-                      {n.type} {!n.read && "· Unread"}
-                    </span>
-                    <span className="text-[var(--ink-muted)]">
-                      {formatEventDate(n.createdAt)} · {formatEventTime(n.createdAt)}
-                    </span>
+        {tab === "notifications" && (() => {
+          const NOTIF_META = {
+            deadline: {
+              icon: Clock,
+              label: "Deadline",
+              badge: "bg-[var(--amber-soft)] text-[var(--amber-ink)] border-[var(--amber)]/30",
+            },
+            announcement: {
+              icon: Megaphone,
+              label: "Announcement",
+              badge: "bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]",
+            },
+            registration: {
+              icon: Ticket,
+              label: "Event Pass",
+              badge: "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30",
+            },
+            membership: {
+              icon: Users,
+              label: "Membership",
+              badge: "bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30",
+            },
+            club: {
+              icon: Building2,
+              label: "Club Update",
+              badge: "bg-[var(--accent-soft)] text-[var(--ink-heading)] border-[var(--accent-soft-border)]",
+            },
+            match: {
+              icon: Sparkles,
+              label: "Match",
+              badge: "bg-[var(--badge-beta-bg)] text-[var(--badge-beta-ink)] border-[var(--accent-soft-border)]",
+            },
+            system: {
+              icon: Bell,
+              label: "Campus",
+              badge: "bg-[var(--surface-soft)] text-[var(--ink-muted)] border-[var(--border)]",
+            },
+          };
+
+          const filteredNotifs = notifications.filter((n) => {
+            if (notifFilter === "unread") return !n.read;
+            if (notifFilter === "events") return n.type === "registration" || n.type === "deadline";
+            if (notifFilter === "clubs") return n.type === "club" || n.type === "membership" || n.type === "announcement";
+            return true;
+          });
+
+          return (
+            <section className="editorial-card p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[var(--ink-heading)] flex items-center gap-2">
+                    Campus Notifications
+                    {unreadCount > 0 && (
+                      <span className="rounded-full bg-[var(--accent)] text-[var(--accent-ink)] px-2 py-0.5 text-[11px] font-bold">
+                        {unreadCount} new
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                    Event passes, club membership updates, and campus bulletins.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={unreadCount === 0}
+                    onClick={markAllNotificationsRead}
+                    className="editorial-btn rounded-full bg-[var(--emerald-soft)] text-[var(--emerald-ink)] border-[var(--emerald)]/30 px-3 py-1.5 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                  </button>
+                  <Link
+                    to="/notifications"
+                    className="editorial-btn rounded-full bg-[var(--surface-soft)] text-[var(--ink)] border-[var(--border)] px-3 py-1.5 text-xs font-semibold flex items-center gap-1 hover:border-[var(--accent)]"
+                  >
+                    Full Inbox <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "all", label: `All (${notifications.length})` },
+                  { id: "unread", label: `Unread (${unreadCount})` },
+                  { id: "events", label: "Events" },
+                  { id: "clubs", label: "Clubs" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setNotifFilter(f.id)}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                      notifFilter === f.id
+                        ? "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
+                        : "bg-[var(--surface-soft)] border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredNotifs.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-soft)]/50 p-8 text-center space-y-2">
+                  <Bell className="w-6 h-6 mx-auto text-[var(--ink-muted)]" />
+                  <div className="font-display font-bold text-sm text-[var(--ink-heading)]">
+                    {notifications.length === 0 ? "No notifications yet" : "All caught up!"}
                   </div>
-                  <div className="font-display font-bold text-sm text-[var(--ink)]">
-                    {n.title}
-                  </div>
-                  <div className="text-xs text-[var(--ink-muted)] mt-0.5">{n.message}</div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
+                  <p className="text-xs text-[var(--ink-muted)] max-w-sm mx-auto">
+                    {notifications.length === 0
+                      ? "When you register for events or apply to clubs, your updates will show up here."
+                      : "No notifications match this filter right now."}
+                  </p>
+                  {notifFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setNotifFilter("all")}
+                      className="mt-1 text-xs font-semibold text-[var(--accent-highlight)] hover:underline cursor-pointer"
+                    >
+                      Show all notifications
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredNotifs.map((n) => {
+                    const meta = NOTIF_META[n.type] || NOTIF_META.system;
+                    const Icon = meta.icon;
+                    return (
+                      <div
+                        key={n._id}
+                        onClick={() => {
+                          if (!n.read) markNotificationRead(n._id);
+                          if (n.link && n.link !== "/notifications") navigate(n.link);
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            if (!n.read) markNotificationRead(n._id);
+                            if (n.link && n.link !== "/notifications") navigate(n.link);
+                          }
+                        }}
+                        className={`group relative p-3.5 sm:p-4 rounded-2xl border flex items-start gap-3.5 cursor-pointer transition-all hover:-translate-y-0.5 ${
+                          n.read
+                            ? "border-[var(--border)] bg-[var(--bg)]/70 opacity-85 hover:opacity-100"
+                            : "border-[var(--accent-soft-border)] bg-[var(--surface-soft)] shadow-xs"
+                        }`}
+                      >
+                        {!n.read && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-[var(--accent)]"
+                          />
+                        )}
+                        <div
+                          className={`w-9 h-9 rounded-xl shrink-0 border flex items-center justify-center ${
+                            n.read
+                              ? "bg-[var(--surface)] text-[var(--ink-muted)] border-[var(--border)]"
+                              : "bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]"
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-2">
+                              <span className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${meta.badge}`}>
+                                {meta.label}
+                              </span>
+                              {!n.read && (
+                                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[var(--accent-highlight)]">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+                                  New
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-[var(--ink-muted)]">
+                              {formatEventDate(n.createdAt)} · {formatEventTime(n.createdAt)}
+                            </span>
+                          </div>
+                          <div className="font-display font-bold text-sm text-[var(--ink-heading)]">
+                            {n.title}
+                          </div>
+                          <div className="text-xs text-[var(--ink-muted)] mt-0.5 leading-relaxed">
+                            {n.message}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 self-center">
+                          {!n.read && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                markNotificationRead(n._id);
+                              }}
+                              title="Mark as read"
+                              aria-label="Mark notification as read"
+                              className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--emerald-ink)] hover:border-[var(--emerald)]/40 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {n.link && n.link !== "/notifications" && (
+                            <ArrowUpRight className="w-4 h-4 text-[var(--ink-muted)] group-hover:text-[var(--accent-highlight)] transition-colors" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* TAB: PERSONAL ACTIVITY */}
         {tab === "activity" && (

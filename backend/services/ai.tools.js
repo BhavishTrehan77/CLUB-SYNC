@@ -75,6 +75,41 @@ const resolveEventByIdentifier = async ({ eventId, slug, title } = {}) => {
     throw new Error("Could not find a matching event. Provide a valid event ID, slug, or title.");
 };
 
+const EVENT_CATEGORIES = [
+    "Workshop",
+    "Hackathon",
+    "Competition",
+    "Seminar",
+    "Fest",
+    "Networking",
+    "Audition",
+    "Sports",
+    "Other"
+];
+
+const CLUB_CATEGORIES = [
+    "Technology",
+    "Cultural",
+    "Sports",
+    "Entrepreneurship",
+    "Arts & Photography",
+    "Social Impact",
+    "Literary",
+    "Academic",
+    "Other"
+];
+
+const normalizeCategory = (value, allowedList) => {
+    if (typeof value !== "string" || !value.trim()) return "";
+    const lower = value.trim().toLowerCase();
+    const exact = allowedList.find((c) => c.toLowerCase() === lower);
+    if (exact) return exact;
+    const partial = allowedList.find(
+        (c) => c.toLowerCase().includes(lower) || lower.includes(c.toLowerCase())
+    );
+    return partial || "";
+};
+
 // =========================
 // EVENT TOOLS
 // =========================
@@ -88,14 +123,26 @@ const searchEvents = async (args = {}) => {
         upcoming = ""
     } = args;
 
-    const result = await Getevent({
+    const normalizedCat = normalizeCategory(category, EVENT_CATEGORIES);
+
+    let result = await Getevent({
         search,
-        category,
+        category: normalizedCat,
         pricing,
         clubId,
         upcoming,
         limit: 12
     });
+
+    if (result.events.length === 0 && category && !search) {
+        result = await Getevent({
+            search: category,
+            pricing,
+            clubId,
+            upcoming,
+            limit: 12
+        });
+    }
 
     return {
         total: result.pagination?.total ?? result.events.length,
@@ -127,12 +174,22 @@ const searchClubs = async (args = {}) => {
         recruiting = ""
     } = args;
 
-    const result = await GetAllClubs({
+    const normalizedCat = normalizeCategory(category, CLUB_CATEGORIES);
+
+    let result = await GetAllClubs({
         search,
-        category,
+        category: normalizedCat,
         recruiting,
         limit: 24
     });
+
+    if (result.clubs.length === 0 && category && !search) {
+        result = await GetAllClubs({
+            search: category,
+            recruiting,
+            limit: 24
+        });
+    }
 
     return {
         total: result.pagination?.total ?? result.clubs.length,

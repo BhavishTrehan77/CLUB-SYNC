@@ -2,6 +2,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const User = require("../models/user.model");
+const Club = require("../models/club.model");
 const ClubAdminAssignment = require("../models/clubAdminAssignment.model");
 const AppError = require("../utils/AppError");
 const sendPasswordResetEmail = require("./email.service");
@@ -65,16 +66,34 @@ const createAuthSession = (user, managedClubs = undefined) => {
 };
 
 const getManagedClubsForUser = async (userId) => {
-    const assignments = await ClubAdminAssignment.find({
-        userId,
-        status: "active"
-    })
-        .populate("clubId", "name slug category status logo")
-        .lean();
+    const [assignments, createdApprovedClubs] = await Promise.all([
+        ClubAdminAssignment.find({
+            userId,
+            status: "active"
+        })
+            .populate("clubId", "name slug category status logo")
+            .lean(),
+        Club.find({
+            createdBy: userId,
+            status: "approved"
+        })
+            .select("name slug category status logo")
+            .lean()
+    ]);
 
-    return assignments
-        .filter((assignment) => assignment.clubId)
-        .map((assignment) => assignment.clubId);
+    const byId = new Map();
+    for (const assignment of assignments) {
+        if (assignment.clubId && assignment.clubId.status === "approved") {
+            byId.set(String(assignment.clubId._id), assignment.clubId);
+        }
+    }
+    for (const club of createdApprovedClubs) {
+        if (!byId.has(String(club._id))) {
+            byId.set(String(club._id), club);
+        }
+    }
+
+    return Array.from(byId.values());
 };
 
 // =====================================

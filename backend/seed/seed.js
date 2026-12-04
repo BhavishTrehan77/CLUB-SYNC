@@ -5,6 +5,7 @@ const { faker } = require("@faker-js/faker");
 
 const User = require("../models/user.model");
 const Club = require("../models/club.model");
+const ClubAdminAssignment = require("../models/clubAdminAssignment.model");
 const Event = require("../models/event.model");
 const Membership = require("../models/membership.model");
 const Registration = require("../models/registration.model");
@@ -24,6 +25,7 @@ const seedDatabase = async () => {
             Registration.deleteMany({}),
             Membership.deleteMany({}),
             Event.deleteMany({}),
+            ClubAdminAssignment.deleteMany({}),
             Club.deleteMany({}),
             User.deleteMany({})
         ]);
@@ -414,6 +416,16 @@ const seedDatabase = async () => {
         );
 
         console.log(`Created ${createdClubs.length} clubs`);
+
+        await ClubAdminAssignment.create(
+            createdClubs.map((club) => ({
+                userId: club.createdBy,
+                clubId: club._id,
+                assignedBy: superAdmin ? superAdmin._id : club.createdBy,
+                assignedAt: approvedAt,
+                status: "active"
+            }))
+        );
 
         // =====================================
         // 3. CREATE EVENTS
