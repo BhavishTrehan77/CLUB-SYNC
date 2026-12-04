@@ -21,13 +21,17 @@ const RegisterRoutes=require('../backend/routes/registration.route')
 const adminMembershipRoutes = require("./routes/admin.membership.route.js");
 const AiRouter=require('../backend/routes/ai.routes')
 
+const config = loadEnvConfig();
+configureDnsForAtlas(config.mongoUri);
+
 const app=express()
+app.use(cors({ origin: config.corsOrigins }))
 app.use(express.json())
 
 
 
 async function connection(){
-    await mongoose.connect(process.env.MONGO_URI)
+    await mongoose.connect(config.mongoUri)
     console.log("mongodb connected successfully done")
 }
 
@@ -50,4 +54,4 @@ app.use("/api/ai", AiRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-app.listen(3000)
+app.listen(config.port)
