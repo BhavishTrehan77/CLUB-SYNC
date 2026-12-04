@@ -26,6 +26,10 @@ npm run build
 npm run preview
 ```
 
+## Vercel deployment
+
+Set the Vercel project root directory to `frontend` and configure `VITE_API_ORIGIN` to the deployed backend origin before building. The included `vercel.json` rewrite serves the SPA entry point for client-side routes such as `/auth` and `/clubs`.
+
 ## Route Map
 
 | Route | View | Description |
