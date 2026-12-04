@@ -33,6 +33,12 @@ const app=express()
 app.use(cors({ origin: config.corsOrigins }))
 app.use(express.json())
 
+app.get("/", (_req, res) => {
+    res.json({
+        success: true,
+        message: "ClubSync API is running. Open the frontend deployment to use the app.",
+    });
+});
 
 
 async function connection(){
