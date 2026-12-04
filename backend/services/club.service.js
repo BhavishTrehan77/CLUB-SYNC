@@ -274,7 +274,7 @@ const GetAllClubs = async ({
 
     const [clubs, total] = await Promise.all([
         Club.find(query)
-            .sort({ createdAt: -1 })
+            .sort({ createdAt: -1, _id: 1 })
             .skip(skip)
             .limit(parsedLimit)
             .lean(),

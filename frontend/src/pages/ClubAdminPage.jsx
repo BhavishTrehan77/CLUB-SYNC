@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -74,6 +74,12 @@ export default function ClubAdminPage() {
   }, [myClubs, user?._id]);
 
   const [selectedClubId, setSelectedClubId] = useState("");
+  const hasManuallySelectedClubRef = useRef(false);
+
+  const handleSelectClub = useCallback((clubId) => {
+    hasManuallySelectedClubRef.current = true;
+    setSelectedClubId(clubId);
+  }, []);
 
   useEffect(() => {
     if (availableClubs.length === 0) {
@@ -99,6 +105,15 @@ export default function ClubAdminPage() {
   const [activeMembers, setActiveMembers] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
 
+  const pendingCountByClub = useMemo(() => {
+    const counts = new Map();
+    for (const r of allPendingRequests) {
+      const cid = extractId(r.clubId);
+      if (cid) counts.set(cid, (counts.get(cid) || 0) + 1);
+    }
+    return counts;
+  }, [allPendingRequests]);
+
   const loadClubRequestsAndMembers = useCallback(async () => {
     if (!managedClub?._id) {
       setPendingRequests([]);
@@ -108,8 +123,11 @@ export default function ClubAdminPage() {
     }
     setLoadingRequests(true);
     try {
-      const [allPending, members, scopedHistory] = await Promise.all([
+      const [allPending, clubPending, members, scopedHistory] = await Promise.all([
         api.getPendingMembershipRequests(""),
+        requestScope === "club" && requestStatusFilter === "pending"
+          ? api.getPendingMembershipRequests(managedClub._id)
+          : Promise.resolve(null),
         api.getClubMembers(managedClub._id, { status: "active" }),
         requestScope === "club" && requestStatusFilter !== "pending"
           ? api.getClubMembers(managedClub._id, { status: requestStatusFilter })
@@ -117,12 +135,26 @@ export default function ClubAdminPage() {
       ]);
       setAllPendingRequests(allPending);
       setActiveMembers(members);
+
+      if (
+        !hasManuallySelectedClubRef.current &&
+        allPending.length > 0 &&
+        !allPending.some((r) => extractId(r.clubId) === managedClub._id)
+      ) {
+        const firstClubWithPending = extractId(allPending[0].clubId);
+        if (
+          firstClubWithPending &&
+          availableClubs.some((c) => c._id === firstClubWithPending)
+        ) {
+          setSelectedClubId(firstClubWithPending);
+          return;
+        }
+      }
+
       if (requestScope === "all") {
         setPendingRequests(allPending);
       } else if (requestStatusFilter === "pending") {
-        setPendingRequests(
-          allPending.filter((r) => extractId(r.clubId) === managedClub._id)
-        );
+        setPendingRequests(clubPending || []);
       } else {
         setPendingRequests(scopedHistory || []);
       }
@@ -131,7 +163,7 @@ export default function ClubAdminPage() {
     } finally {
       setLoadingRequests(false);
     }
-  }, [managedClub?._id, requestScope, requestStatusFilter, addToast]);
+  }, [managedClub?._id, availableClubs, requestScope, requestStatusFilter, addToast]);
 
   useEffect(() => {
     loadClubRequestsAndMembers();
@@ -468,6 +500,19 @@ export default function ClubAdminPage() {
   }
 
   const totalRegs = clubEvents.reduce((acc, e) => acc + (e.registrationsCount || 0), 0);
+  const selectedClubPendingCount =
+    requestScope === "club" && requestStatusFilter === "pending"
+      ? pendingRequests.length
+      : pendingCountByClub.get(managedClub._id) || 0;
+  const clubSelectOptions = availableClubs.map((c) => {
+    const count = pendingCountByClub.get(c._id) || 0;
+    return (
+      <option key={c._id} value={c._id}>
+        {c.name}
+        {count > 0 ? ` (${count} pending)` : ""}
+      </option>
+    );
+  });
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24">
@@ -480,15 +525,11 @@ export default function ClubAdminPage() {
             {availableClubs.length > 1 ? (
               <select
                 value={managedClub._id}
-                onChange={(e) => setSelectedClubId(e.target.value)}
+                onChange={(e) => handleSelectClub(e.target.value)}
                 aria-label="Select managed club"
                 className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--ink-heading)]"
               >
-                {availableClubs.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.name}
-                  </option>
-                ))}
+                {clubSelectOptions}
               </select>
             ) : (
               <span className="text-xs font-semibold text-[var(--accent-highlight)]">
@@ -545,6 +586,17 @@ export default function ClubAdminPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {availableClubs.length > 1 && requestScope === "club" && (
+                <select
+                  value={managedClub._id}
+                  onChange={(e) => handleSelectClub(e.target.value)}
+                  aria-label="Filter requests by club"
+                  className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--ink-heading)]"
+                >
+                  {clubSelectOptions}
+                </select>
+              )}
+
               {availableClubs.length > 1 && (
                 <div className="flex rounded-full overflow-hidden border border-[var(--border)] bg-[var(--surface-soft)]">
                   <button
@@ -556,7 +608,7 @@ export default function ClubAdminPage() {
                         : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
                     }`}
                   >
-                    This Club
+                    This Club ({selectedClubPendingCount})
                   </button>
                   <button
                     type="button"
@@ -621,9 +673,24 @@ export default function ClubAdminPage() {
                       <span className="font-display font-bold text-base text-[var(--ink-heading)]">
                         {req.applicantName || req.userId?.name}
                       </span>
-                      <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
-                        {req.clubId?.name || managedClub.name}
-                      </span>
+                      {requestScope === "all" && extractId(req.clubId) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectClub(extractId(req.clubId));
+                            setRequestScope("club");
+                            setRequestStatusFilter("pending");
+                          }}
+                          title="View requests for this club"
+                          className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold hover:underline cursor-pointer"
+                        >
+                          {req.clubId?.name || managedClub.name}
+                        </button>
+                      ) : (
+                        <span className="rounded-full bg-[var(--accent-soft)] text-[var(--ink-heading)] border border-[var(--accent-soft-border)] px-2.5 py-0.5 text-[11px] font-semibold">
+                          {req.clubId?.name || managedClub.name}
+                        </span>
+                      )}
                       <span className="rounded-full bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink)]">
                         Reg. No: {req.registrationNumber || req.userId?.registrationNumber || "N/A"}
                       </span>

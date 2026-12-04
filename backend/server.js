@@ -19,7 +19,7 @@ const eventRoutes=require('../backend/routes/event.route')
 const joinRoutes = require("../backend/routes/membership.route")
 const RegisterRoutes=require('../backend/routes/registration.route')
 const adminMembershipRoutes = require("./routes/admin.membership.route.js");
-const AiRouter=require('../backend/routes/ai.route')
+const AiRouter=require('../backend/routes/ai.routes')
 
 const app=express()
 app.use(express.json())
