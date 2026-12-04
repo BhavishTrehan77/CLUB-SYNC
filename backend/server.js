@@ -14,6 +14,11 @@ const { notFoundHandler, errorHandler } = require("./middleware/error.middleware
 
 const UserRouter = require("./routes/user.route");
 const clubRoutes = require("./routes/club.route");
+const announcementRoutes = require("./routes/announcement.route");
+const bookmarkRoutes = require("./routes/bookmark.route");
+const notificationRoutes = require("./routes/notification.route");
+const reportRoutes = require("./routes/report.route");
+const uploadRoutes = require("./routes/upload.route");
 const adminRoutes=require('../backend/routes/admin.route')
 const eventRoutes=require('../backend/routes/event.route')
 const joinRoutes = require("../backend/routes/membership.route")
@@ -47,7 +52,12 @@ app.use("/api/clubs", clubRoutes);
 app.use("/api/membership", joinRoutes);
 app.use("/api/register", RegisterRoutes);
 app.use("/api/membership/admin", adminMembershipRoutes);
-
+app.use("/api/announcements", announcementRoutes);
+app.use("/api/bookmarks", bookmarkRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/reports", reportRoutes);
+app.use("/api/uploads", uploadRoutes);
+app.use("/api/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.use("/api/ai", AiRouter);
 
