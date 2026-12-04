@@ -2,7 +2,9 @@ const ai = require("../config/aI.JS")
 const AI = require("../models/ai.models")
 
 const { chunkTextByWords } = require("../utils/chunks")
+const QueryExpansion = require("../utils/QueryExpansion")
 const ReadPDF = require("../utils/ReadPdf")
+const ReRanker = require("../utils/Reranking")
 
 const ChatWithAI=async(query)=>{
     const response=await ai.models.generateContent({
@@ -72,4 +74,96 @@ const RagAns=async(query)=>{
 }
 
 
-module.exports={ChatWithAI,GenerateEmbedding,ReadAndSave,RagAns}
+
+const AdvancedRag=async(query)=>{
+    const enhancedQuery=await QueryExpansion(query)
+    const allResults=[]
+    for(const query of enhancedQuery){
+        const embedding=await GenerateEmbedding(query)
+        const ans=await AI.aggregate([{
+            $vectorSearch:{
+                index:"vector_index",
+                path:"embedding",
+                queryVector:embedding,
+                numCandidates:50,
+                limit:5
+            }
+        },{$project:{text:1,score:{$meta:"vectorSearchScore"}}}])
+        const KeywordResults=await AI.aggregate([{
+            $search:{
+                index:"keyword_index",
+                text:{
+                    query: query,
+                    path:"text"
+                }
+            }
+        },{$limit:5},{$project:{text:1,source:1,score:{$meta:"searchScore"}}}])
+        const hybridResults=RRF(ans,KeywordResults)
+        allResults.push(...hybridResults)
+    }
+    const uniqueResults = Array.from(
+    new Map(
+        allResults.map(item => [item.doc.text, item.doc.text])
+    ).values()
+);
+const reRanker=await ReRanker(query,uniqueResults)
+const finalResults=reRanker.filter((item)=>item.score>0).slice(0,5)
+  const context=finalResults.map((item,index)=>{
+   return `${index+1} ${item.text}`
+}).join("\n\n")
+const response=await ai.models.generateContent({
+    model:"gemini-3.6-flash",
+    contents:`You are a Campus AI Assistant.
+
+Answer the user's query using ONLY the provided context.
+
+User Query:
+${query}
+
+Context:
+${context}
+
+If the answer is not available in the context,
+say that you don't have enough information.
+
+Give a clear and concise answer.`
+})
+return response.text
+
+}
+
+
+
+
+
+
+const RRF=(vectorResults,KeywordResults)=>{
+    const scores=new Map()
+
+    const k=60
+
+    vectorResults.forEach((doc,index)=>{
+        const rank=index+1
+        if(!scores.has(doc._id.toString())){
+            scores.set(doc._id.toString(),{
+                doc,
+                score:0
+            })
+        }
+        scores.get(doc._id.toString()).score+=1/(k+rank)
+    })
+    KeywordResults.forEach((doc,index)=>{
+        const rank=index+1
+        const rrfScore=1/(k+rank)
+        if(!scores.has(doc._id.toString())){
+            scores.set(doc._id.toString(),{
+                doc,
+                score:0
+            })
+        }
+        scores.get(doc._id.toString()).score+=rrfScore
+    })
+    return [...scores.values()].sort((a,b)=>b.score-a.score)
+}
+
+module.exports={ChatWithAI,GenerateEmbedding,ReadAndSave,RagAns,AdvancedRag}
