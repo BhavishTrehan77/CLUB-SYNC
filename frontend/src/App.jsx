@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
 import { AppProvider, useApp } from "./context/AppContext";
 import { useLenisScroll } from "./hooks/useLenisScroll";
 import Navbar from "./components/sections/Navbar";
@@ -111,64 +110,62 @@ function AppShell() {
               </button>
             </div>
           )}
-          <AnimatePresence mode="wait">
-            <PageTransition key={location.pathname}>
-              <Routes location={location}>
-                <Route path="/" element={<LandingPage />} />
-                <Route path="/auth" element={<AuthPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-                <Route path="/home" element={<StudentHomePage />} />
-                <Route path="/discover" element={<DiscoverPage />} />
-                <Route path="/clubs" element={<ClubsListPage />} />
-                <Route path="/clubs/:slug" element={<ClubDetailPage />} />
-                <Route path="/events" element={<EventsListPage />} />
-                <Route path="/events/:slug" element={<EventDetailPage />} />
-                <Route path="/ai" element={<AiScoutPage />} />
-                <Route
-                  path="/my-space"
-                  element={
-                    <ProtectedRoute>
-                      <MySpacePage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/profile"
-                  element={
-                    <ProtectedRoute>
-                      <MySpacePage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/notifications"
-                  element={
-                    <ProtectedRoute>
-                      <NotificationsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/club-admin"
-                  element={
-                    <ProtectedRoute allowedRoles={["club_admin", "super_admin"]}>
-                      <ClubAdminPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/super-admin"
-                  element={
-                    <ProtectedRoute allowedRoles={["super_admin"]}>
-                      <SuperAdminPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route path="*" element={<StudentHomePage />} />
-              </Routes>
-            </PageTransition>
-          </AnimatePresence>
+          <PageTransition key={location.pathname}>
+            <Routes location={location}>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/auth" element={<AuthPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+              <Route path="/home" element={<StudentHomePage />} />
+              <Route path="/discover" element={<DiscoverPage />} />
+              <Route path="/clubs" element={<ClubsListPage />} />
+              <Route path="/clubs/:slug" element={<ClubDetailPage />} />
+              <Route path="/events" element={<EventsListPage />} />
+              <Route path="/events/:slug" element={<EventDetailPage />} />
+              <Route path="/ai" element={<AiScoutPage />} />
+              <Route
+                path="/my-space"
+                element={
+                  <ProtectedRoute>
+                    <MySpacePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <MySpacePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/notifications"
+                element={
+                  <ProtectedRoute>
+                    <NotificationsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/club-admin"
+                element={
+                  <ProtectedRoute allowedRoles={["club_admin", "super_admin"]}>
+                    <ClubAdminPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/super-admin"
+                element={
+                  <ProtectedRoute allowedRoles={["super_admin"]}>
+                    <SuperAdminPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="*" element={<StudentHomePage />} />
+            </Routes>
+          </PageTransition>
         </main>
       </div>
 

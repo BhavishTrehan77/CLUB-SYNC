@@ -9,6 +9,10 @@ export default function CountUp({ target, suffix = "", duration = 900 }) {
     const el = elRef.current;
     if (!el) return;
 
+    started.current = false;
+    setValue(0);
+    let animationFrame;
+
     const run = () => {
       if (started.current) return;
       started.current = true;
@@ -21,9 +25,9 @@ export default function CountUp({ target, suffix = "", duration = 900 }) {
         const progress = Math.min(1, (now - startTime) / duration);
         const eased = 1 - Math.pow(1 - progress, 3);
         setValue(Math.round(target * eased));
-        if (progress < 1) requestAnimationFrame(tick);
+        if (progress < 1) animationFrame = requestAnimationFrame(tick);
       };
-      requestAnimationFrame(tick);
+      animationFrame = requestAnimationFrame(tick);
     };
 
     const obs = new IntersectionObserver(
@@ -33,7 +37,10 @@ export default function CountUp({ target, suffix = "", duration = 900 }) {
       { threshold: 0.2 }
     );
     obs.observe(el);
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+    };
   }, [target, duration]);
 
   return (
